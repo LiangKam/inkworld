@@ -119,7 +119,7 @@ export function makeGround(map, lightState){
       .replace('#include <color_fragment>',groundPigment)
       .replace('#include <opaque_fragment>',groundFinish+'\n#include <opaque_fragment>')
   }
-  const terrain=new T.PlaneGeometry(size,size,408,408).rotateX(-Math.PI/2)
+  const terrain=new T.PlaneGeometry(size,size,288,288).rotateX(-Math.PI/2)
   const v=terrain.getAttribute('position')
   for(let i=0;i<v.count;i++){
     const x=v.getX(i),z=v.getZ(i)
@@ -137,9 +137,9 @@ export function makeGround(map, lightState){
   }
   const mirror=new T.PerspectiveCamera(),projection=new T.Matrix4()
   const reflection=new T.WebGLRenderTarget(768,432,{depthBuffer:true})
-  const wake=new T.Vector3()
+  const wake=new T.Vector3(),heading=new T.Vector2()
   const waterMat=new T.ShaderMaterial({
-    uniforms:{...state,mirror:{value:reflection.texture},reflectionVP:{value:projection},wake:{value:wake}},
+    uniforms:{...state,mirror:{value:reflection.texture},reflectionVP:{value:projection},wake:{value:wake},heading:{value:heading}},
     vertexShader:String.raw`
     varying vec3 wPos;
     void main(){
@@ -150,37 +150,56 @@ export function makeGround(map, lightState){
     uniform sampler2D mirror;
     uniform mat4 reflectionVP;
     uniform vec3 wake;
+    uniform vec2 heading;
     void main() {
        vec2 p=wPos.xz;
        vec4 f=readField(p);
        float t=f.g;
        float spread=smoothstep(t-.27,t-.10,progress);
        float rise=smoothstep(t-.07,t+.08,progress);
-       vec2 a=vec2(time*.38,time*.27);
-       vec2 q=vec2(p.x*.97-p.y*.25,p.y*.97+p.x*.25);
-       vec2 vel=texture2D(grain,(q*vec2(1.5,3.7)+a*2.)/256.).rg-.5;
-       vel+=.50*(texture2D(grain,(q*vec2(3.35,9.)-a*3.5)/256.).gb-.5);
-       float ring=length(p-wake.xz);
-       vel+=sin(ring*11.-time*5.)*exp(-ring*.72)*wake.y*.55;
+       if(f.r>1.5) discard;
+       vec2 a=vec2(time*.23,time*.43);
+       vec2 q=vec2(p.x*.984-p.y*.178,p.y*.984+p.x*.178);
+       vec2 vel=texture2D(grain,(q*vec2(.85,2.3)+a*1.7)/256.).rg-.5;
+       vel+=.44*(texture2D(grain,(q*vec2(2.45,10.8)-a*2.6)/256.).gb-.5);
+       vec2 offset=p-wake.xz;
+       float ring=length(offset);
+       float along=dot(offset,heading),across=dot(offset,vec2(heading.y,-heading.x));
+       // 艇首分水，两侧拖出逐渐消散的雁尾波。转舟或停桨时自动收束。
+       float trailing=clamp(along+1.82,0.,18.);
+       float wing=abs(across)-.28-.29*trailing;
+       float amplitude=wake.y*smoothstep(-2.2,-.4,along)*(1.-smoothstep(1.,9.,along));
+       float fold=(wing-.13*sin(trailing*1.7)+.12*vel.r)*13.-time*3.4;
+       float ripple=amplitude*exp(-abs(wing)*1.75)*sin(fold);
+       vel+=vec2(sign(across),.74)*ripple*.42;
+       vel+=sin(ring*10.-time*3.1)*exp(-ring*.62)*.125;
        float deep=smoothstep(.0,4.,-f.r);
        float n=fb(p*1.15+vel*.44+a*.23);
-       vec3 color=mix(vec3(.13,.49,.347),vec3(.008,.173,.161),deep)*(.62+.62*n);
+       vec3 color=mix(vec3(.041,.179,.153),vec3(.016,.15,.17),deep)*(.74+.74*n);
+       color=mix(color,mix(vec3(.1,.257,.192),vec3(.002,.04,.052),deep),paper);
        color*=mix(1.,.43,night);
        vec3 eye=normalize(cameraPosition-wPos);
        float fres=pow(1.-max(eye.y,0.),3.);
        if(paper<.999){
          vec4 proj=reflectionVP*vec4(wPos,1.);
          vec2 uv=.5+.5*proj.xy/max(.0001,proj.w);
-         uv+=vel*vec2(.016,.051)*(.95-.58*eye.y);
+         uv+=vel*vec2(.009,.035)*(.95-.58*eye.y);
          vec3 refl=texture2D(mirror,clamp(uv,.002,.998)).rgb;
-         color=mix(color,refl*(.84+.24*n),(.43+.47*fres)*(1.-paper));
+         float warm=smoothstep(.043,.37,refl.r-refl.b);
+         float broken=noise(q*vec2(1.15,22.)+a*1.85);
+         color=mix(color,refl*mix(vec3(.54,.65,.69),vec3(1.3,1.12,.88),warm)*(.77+.37*n),
+                   min(.93,.38+.43*fres+.31*warm)*(1.-paper));
+         color+=vec3(.36,.167,.032)*warm*smoothstep(.55,.76,broken);
        }
        float strips=fb(q*vec2(1.6,9.2)+vel*.7+a);
        color+=vec3(.33,.66,.56)*smoothstep(.73,.9,strips)*(.3+.8*deep);
        float glint=dot(normalize(vec3(vel.x*.36,1.,vel.y*.44)),normalize(eye+vec3(-.58,.42,-.7)));
        color+=vec3(1.,.74,.43)*pow(max(0.,glint),190.)*(1.-night)*2.8;
        color+=vec3(.88,.89,.694)*(1.-smoothstep(.06,.42,abs(f.r+.2+.28*vel.y)))*(.11+.38*n)*(1.-.7*night);
-       color+=vec3(.37,.83,.76)*exp(-ring*.63)*wake.y*smoothstep(.51,.92,sin(ring*10.-time*5.)+vel.y)*(.09+.51*n);
+       float crest=smoothstep(.23,.92,ripple+.15*vel.r)*smoothstep(.21,.74,n);
+       color+=vec3(.53,.72,.65)*crest;
+       color*=1.-.62*(1.-smoothstep(.52,1.08,abs(across)))*(1.-smoothstep(1.47,2.56,abs(along)));
+       color*=.65+.35*smoothstep(.0,1.08,-f.r);
        color*=.82+.18*f.b;
        vec3 fresh=mix(vec3(.91,.81,.637)*(.925+.13*n),vec3(.012,.023,.026)*(.4+n),spread);
        gl_FragColor=vec4(mix(fresh,color,rise),1.);
@@ -193,7 +212,7 @@ export function makeGround(map, lightState){
   const look=new T.Vector3()
   function reflect(renderer,scene,camera){
     if(state.paper.value>.998||camera.position.y<sea+.03)return
-    const w=Math.min(880,Math.round(renderer.domElement.width*.60)),h=Math.max(120,Math.round(w/camera.aspect))
+    const h=Math.round(Math.min(660,renderer.domElement.height*.58,1040/camera.aspect)),w=Math.max(1,Math.round(h*camera.aspect))
     if(reflection.width!==w||reflection.height!==h)reflection.setSize(w,h)
     mirror.position.copy(camera.position)
     mirror.position.y=2*sea-camera.position.y
@@ -210,5 +229,5 @@ export function makeGround(map, lightState){
     renderer.setRenderTarget(renderTarget)
     root.visible=true
   }
-  return {root,reflect,wake,dispose(){reflection.dispose();f.dispose();cloth.dispose();root.traverse(m=>m.geometry?.dispose());material.dispose();waterMat.dispose()}}
+  return {root,reflect,wake,heading,dispose(){reflection.dispose();f.dispose();cloth.dispose();root.traverse(m=>m.geometry?.dispose());material.dispose();waterMat.dispose()}}
 }

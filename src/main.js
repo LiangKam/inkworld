@@ -1,15 +1,16 @@
 import * as T from 'three'
-import {presets,decode,encode,floodplain,smooth,mix,clamp} from './map.js'
+import {presets,decode,encode,floodplain,smooth,mix,clamp,sea} from './map.js'
 import {Town} from './town.js'
 import {brush} from './brush.js'
 import {makeLandscape} from './landscape.js'
+import {makeInkwash} from './inkwash.js'
 import {Sound} from './audio.js'
 import {$,t,changeLang,notify,updateUI} from './interface.js'
 
 const canvas=$('world'),loading=$('loading')
 const sound=new Sound()
 const drawing=brush(sound,notify)
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.06,1350)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.12,1350)
 const state={paper:{value:1},time:{value:0},progress:{value:1.23},night:{value:0}}
 const sky=new T.HemisphereLight(0xfff5de,0xa39688,1.62)
 const sun=new T.DirectionalLight(0xffe5bc,2.15)
@@ -19,8 +20,8 @@ const keys=new Set(),stick={x:0,z:0}
 const overview={yaw:0,angle:1.13,zoom:1},target=new T.Vector3()
 const direction=new T.Vector3(),sample=new T.Vector3()
 const moon=new T.Color(0xa9caff),blue=new T.Color(0x719acf),mist=new T.Color(0x426380)
-let renderer,town,landscape,key,custom,night=false,top=false,mode='map',flight,fade=0
-let pitch=.19,zoom=1,distance=6.4,drag,hold=0,time=0,last=0,ready=false
+let renderer,render,town,landscape,key,custom,night=false,top=false,mode='map',flight,fade=0
+let pitch=.112,zoom=1,distance=7.8,drag,hold=0,time=0,last=0,ready=false
 let mutedByUser=false
 function refresh(){ updateUI(town,key,custom,sound.enabled,night,top) }
 function modeTo(next){
@@ -54,7 +55,7 @@ function generate(k,paths,showGrowth){
     sound.note('city')
   }
   Object.assign(overview,{yaw:0,angle:1.13,zoom:1})
-  top=false;pitch=.19;zoom=1
+  top=false;pitch=.112;zoom=1
   refresh()
 }
 function openHash(){
@@ -80,7 +81,7 @@ function finish(){
 function transfer(){
   beginSound()
   if(!town.transfer())notify('short')
-  else {sound.note(town.onBoat?'paddle':'step');pitch=.2;refresh()}
+  else {sound.note(town.onBoat?'paddle':'step');pitch=town.onBoat?.112:.16;refresh()}
 }
 function trip(){
   if(!town.onBoat)return
@@ -126,7 +127,7 @@ $('copy').onclick=async()=>{
   catch{window.prompt(t('copy'),url)}
 }
 $('camera').onclick=()=>{
-  renderer.render(scene,camera)
+  render(scene,camera)
   canvas.toBlob(blob=>{
     if(!blob)return
     const a=document.createElement('a')
@@ -204,26 +205,51 @@ function move(dt){
 // 先在纸上平移至船，再下降到水面。用最短角度绕转，避免在正南方向跳一圈。
 function view(dt){
   const w=innerWidth,h=innerHeight,vertical=portrait.matches
-  const size=(vertical?Math.max(322,223*h/w):Math.max(218,353*h/w))*overview.zoom
+  const size=(vertical?Math.max(337,223*h/w):Math.max(218,353*h/w))*(key==='custom'?1.075:1)*overview.zoom
   const dyaw=town.yaw-overview.yaw
-  const yaw=overview.yaw+Math.atan2(Math.sin(dyaw),Math.cos(dyaw))*smooth(.03,.92,fade)
-  const angle=mix(overview.angle,town.underBridge?Math.min(.08,pitch):pitch,smooth(.35,1,fade))
-  direction.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle))
-  target.copy(town.focus).multiplyScalar(smooth(0,.76,fade))
-  let length=(town.onBoat?8.15:5.7)*zoom*(vertical?1.08:1)
-  if(fade>.5){
-    for(let d=.6;d<length;d+=.18){
-      sample.copy(direction).multiplyScalar(d).add(target)
-      if(town.blocked(sample.x,sample.z,sample.y)){length=Math.max(.42,d-.28);break}
+  const pan=smooth(0,.58,fade)
+  const yaw=overview.yaw+Math.atan2(Math.sin(dyaw),Math.cos(dyaw))*pan
+  target.copy(town.focus).multiplyScalar(pan)
+  let length=(town.onBoat?7.8:5.48)*zoom*(vertical?1.08:1)
+  // 仰望时沿水面掠过，不让不断缩短的镜头撞进船篷。过桥前先同步降低机位。
+  const low=Math.asin(clamp((sea+.47-town.focus.y)/length,-.92,.92))
+  const boom=mix(pitch,Math.min(.57/length,pitch),town.bridgeMix)
+  const angle=Math.max(low,boom)
+  direction.set(Math.sin(town.yaw)*Math.cos(angle),Math.sin(angle),Math.cos(town.yaw)*Math.cos(angle))
+  if(fade>0){
+    for(let d=.1;d<length+.18;d+=.15){
+      sample.copy(direction).multiplyScalar(d).add(town.focus)
+      if(town.blocked(sample.x,sample.z,sample.y)){length=Math.max(.045,d-.23);break}
     }
   }
-  distance=Math.min(length,mix(distance,length,1-Math.exp(-dt*5)))
-  const radius=distance*Math.pow(size/distance,1-fade)
-  camera.position.copy(target).addScaledVector(direction,radius)
-  town.player.root.visible=radius>1.32
+  distance=Math.min(length,mix(distance,length,1-Math.exp(-dt*4)))
+  camera.position.copy(town.focus).addScaledVector(direction,distance)
+  // 贴着屋角掠过时，平滑回弹后的终点可能落在两次采样之间，须用实际机位复查。
+  while(fade>0&&distance>.045&&town.blocked(camera.position.x,camera.position.z,camera.position.y)){
+    distance=Math.max(.045,distance-.16)
+    camera.position.copy(town.focus).addScaledVector(direction,distance)
+  }
+  if(fade<1){
+    // 先求出漫游时的安全机位，再在屋顶上方完成平移，最后沿净空竖直下降。
+    // 若机位在拱下，垂直落点改在桥口，最后一段从洞口水平推进。
+    const under=town.approach(camera.position,fade)
+    const xz=size*Math.cos(overview.angle)*(1-pan)**1.65
+    camera.position.x=target.x+(camera.position.x-town.focus.x)*pan+Math.sin(yaw)*xz
+    camera.position.z=target.z+(camera.position.z-town.focus.z)*pan+Math.cos(yaw)*xz
+    const left=under?1-smooth(.58,.89,fade):1
+    const lift=32*((1+size*Math.sin(overview.angle)/32)**(1-fade)-1)
+    camera.position.y=camera.position.y*pan+lift*left
+  }
+  // 河床高度低于水面。即使在推拉、俯仰或运镜的过渡帧，近裁剪面的四角也要留在水上。
+  camera.position.y=Math.max(camera.position.y,sea+.42,town.map.height(camera.position.x,camera.position.z)+.31)
+  const radius=camera.position.distanceTo(target)
+  town.player.root.visible=radius>1.58
+  town.boat.root.visible=!town.onBoat||radius>2.51
   camera.lookAt(target)
   const offset=1-smooth(0,.68,fade)
-  camera.setViewOffset(w,h,vertical?0:-.16*w*offset,(vertical?.155:.034)*h*offset,w,h)
+  const voyage=smooth(.42,1,fade)
+  camera.fov=42+voyage*(vertical?9:11)
+  camera.setViewOffset(w,h,vertical?0:w*(-.16*offset+.088*voyage),((vertical?.155:.034)*offset-.055*voyage)*h,w,h)
   camera.updateMatrixWorld()
 }
 function frame(now){
@@ -243,18 +269,18 @@ function frame(now){
   if(mode==='play')move(dt)
   view(dt)
   const paper=state.paper.value=1-smooth(.085,.65,fade)
-  const n=state.night.value=mix(state.night.value,night?1-paper:0,1-Math.exp(-dt*2.1))
+  const n=state.night.value=mix(state.night.value,(night?.96:.24)*(1-paper),1-Math.exp(-dt*2.1))
   sky.color.set(0xfff5de).lerp(blue,n)
   sky.intensity=1.62-n*.81
   sun.color.set(0xffe5bc).lerp(moon,n)
   sun.intensity=2.15-n*1.59
-  scene.fog.color.set(0xeadabe).lerp(mist,n)
-  scene.fog.density=.0078*(1-paper)
+  scene.fog.color.set(0xe4e1d5).lerp(mist,n)
+  scene.fog.density=.0108*(1-paper)
   landscape.root.visible=paper<.995
   landscape.update(time,camera,n)
-  town.animate(dt,time,camera)
+  town.animate(dt,time,camera,renderer.shadowMap.needsUpdate)
   town.ground.reflect(renderer,scene,camera)
-  renderer.render(scene,camera)
+  render(scene,camera)
   sound.update(time,n,Math.abs(town.speed),town.onBoat)
   if(!ready){
     ready=true;loading.style.opacity='0';loading.style.pointerEvents='none'
@@ -263,7 +289,8 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 try{
-  renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
+  render=makeInkwash(renderer,state)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.shadowMap.autoUpdate=false

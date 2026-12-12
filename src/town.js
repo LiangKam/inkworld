@@ -1,19 +1,22 @@
 import * as T from 'three'
-import {makeHouse,makeTower,makeBridge,bridgeHeight} from './architecture.js'
+import {makeHouse,makeTower,makeBridge,bridgeHeight,architectureTime} from './architecture.js'
 import {makeTree} from './landscape.js'
 import {makeBoat,makeTraveler,makeCrane} from './traveler.js'
 import {smooth,clamp,mix,sea} from './map.js'
 import {makeGround} from './river.js'
+import {makeQuay} from './quay.js'
+import {makeLife} from './life.js'
 
 const pi=Math.PI
+const arc=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const object=new T.Object3D()
 const matrix=new T.Matrix4()
 let assets
 export function assetsForTown(){
   if(assets)return assets
   assets={tower:makeTower(),bridge:makeBridge(),boat:makeBoat(),player:makeTraveler(),birds:Array.from({length:6},makeCrane)}
-  for(let i=0;i<6;i++)assets['house'+i]=makeHouse(i)
-  for(let i=0;i<3;i++)assets['tree'+i]=makeTree(i)
+  for(let i=0;i<9;i++)assets['house'+i]=makeHouse(i)
+  for(let i=0;i<5;i++)assets['tree'+i]=makeTree(i)
   return assets
 }
 const glowTexture=()=>{
@@ -82,7 +85,10 @@ export class Town {
       })
       this.batches.push({items,meshes,tree:type.startsWith('tree')})
     }
-    this.halos=lightPoints(this.root,lights,2.05,0xff8a2a)
+    this.quay=makeQuay(map)
+    this.root.add(this.quay.root)
+    this.halos=lightPoints(this.root,lights.concat(this.quay.lights.filter(p=>p.y>=0)),2.75,0xff8a2a)
+    this.riverLights=lightPoints(this.root,this.quay.lights.filter(p=>p.y<0),1.15,0xff9836)
     this.motes=lightPoints(this.root,Array.from({length:260},()=>new T.Vector3()),.27,0xffcf72)
     this.player=art.player
     this.boat=art.boat
@@ -98,6 +104,7 @@ export class Town {
     this.barge.add(this.torch)
     this.torch.position.set(.21,.98,1.72)
     this.lanterns=[]
+    this.turn=0
     this.line=map.main
     this.s=map.start
     this.dir=1
@@ -112,13 +119,24 @@ export class Town {
     this.look=0
     this.yaw=this.barge.rotation.y
     this.pathInfo()
+    this.life=makeLife(this)
   }
-  arrange(time,camera){
+  arrange(time,camera,shadow){
     const p=this.uniforms.progress.value,overview=this.uniforms.paper.value
     const cam=camera.position
+    // 主相机与倒影相机水平视锥相同。剔除背后和视野两侧的整栋建筑，共享两次绘制。
+    const c=camera.matrixWorld.elements
+    const slope=Math.tan(camera.fov*Math.PI/360)*camera.aspect
+    const cull=!shadow&&overview<.01&&Math.abs(c[9])<.65&&cam.y<13
     for(const batch of this.batches){
       let i=0
       for(const b of batch.items){
+        if(cull){
+          const dx=b.x-cam.x,dz=b.z-cam.z
+          const side=dx*c[0]+dz*c[2],forward=dx*c[2]-dz*c[0]
+          const margin=b.tower?17:9
+          if(forward < -margin || Math.abs(side)>slope*1.38*(forward+margin)+margin)continue
+        }
         const d=Math.hypot(b.x-cam.x,b.z-cam.z)
         if(batch.tree&&((b.d>12&&overview>.86)||(overview<.05&&d>80)))continue
         // 漫游时给镜头与旅人留出通道，避免柳条或树干遮挡整屏。
@@ -134,7 +152,6 @@ export class Town {
         if(sz<.02)continue
         object.position.set(b.x,b.y||0,b.z)
         object.rotation.set(0,b.angle,0)
-        if(batch.tree)object.rotation.z=Math.sin(time*1.52+b.x*.27+b.z*.21)*.022
         object.scale.set(sz*(.74+.26*f),sz*f,sz*(.74+.26*f))
         object.updateMatrix()
         for(const {mesh,base} of batch.meshes)mesh.setMatrixAt(i,matrix.multiplyMatrices(object.matrix,base))
@@ -145,20 +162,29 @@ export class Town {
         mesh.count=i
       }
     }
-    this.halos.material.opacity=smooth(.62,1.05,p)*(.45+this.uniforms.night.value*.52)
+    this.halos.material.opacity=smooth(.62,1.05,p)*(.66+this.uniforms.night.value*.34)
+    this.riverLights.material.opacity=this.halos.material.opacity
+    this.quay.root.visible=p>.97
+    if(this.quay.root.visible)this.quay.update(time)
   }
   pathInfo(){
     const p=this.map.at(this.line,this.s)
     this.focus.copy(this.onBoat?this.barge.position:this.player.root.position)
     this.focus.y+=this.onBoat?1.33:1.3
-    this.underBridge=this.onBoat&&this.map.bridges.some(b=>{
+    this.bridgeMix=0
+    if(this.onBoat)for(const b of this.map.bridges){
       const v=frame(b,p.x,p.z)
-      return Math.abs(v.x)<5&&Math.abs(v.z)<6
-    })
+      this.bridgeMix=Math.max(this.bridgeMix,(1-smooth(3.8,9,Math.abs(v.x)))*(1-smooth(6.5,13.5,Math.abs(v.z))))
+    }
   }
-  positionBoat(time){
-    const p=this.map.at(this.line,this.s)
-    const yaw=Math.atan2(-p.dx*this.dir,-p.dz*this.dir)
+  positionBoat(time,dt=0){
+    const p=this.map.course(this.line,this.s)
+    const target=p.yaw+(this.dir<0?pi:0)
+    const current=this.barge.rotation.y
+    const turn=arc(target-current)
+    const yaw=dt?current+clamp(turn*(1-Math.exp(-dt*8.8)),-dt*1.82,dt*1.82):target
+    this.turn=dt?mix(this.turn,clamp((yaw-current)/dt,-1,1),1-Math.exp(-dt*4)):0
+    this.headingError=Math.abs(turn)
     this.barge.position.set(p.x,sea+.027*Math.sin(time*2.17),p.z)
     this.barge.rotation.set(Math.sin(time*1.63)*.009,yaw,Math.sin(time*1.88)*.017,'YXZ')
   }
@@ -166,6 +192,7 @@ export class Town {
     if(!this.onBoat)return
     this.line=this.map.lines[(this.line.index+1)%this.map.lines.length]
     this.s=this.line.len*.15
+    this.speed=0
     this.dir=1
     this.positionBoat(0)
     this.pathInfo()
@@ -175,8 +202,10 @@ export class Town {
     let floor=this.map.height(x,z),walk=this.map.dist(x,z)>.52,bridge=false
     for(const b of this.map.bridges){
       const local=frame(b,x,z)
-      if(Math.abs(local.x)>8.58||Math.abs(local.z)>1.61)continue
-      if(Math.abs(local.z)>1.17&&Math.abs(local.x)<8.06)return null
+      if(Math.abs(local.x)>8.82||Math.abs(local.z)>2.18)continue
+      // 桥侧的石栏和外挑灯架也要挡住落脚点，不能从桥墩旁直接跨上桥面。
+      if(Math.abs(local.z)>.99)return null
+      if(Math.abs(local.x)>8.5)continue
       floor=bridgeHeight(local.x)
       walk=true;bridge=true
     }
@@ -184,9 +213,11 @@ export class Town {
     if(!bridge)for(const b of this.map.lots){
       if(Math.abs(x-b.x)>6||Math.abs(z-b.z)>6)continue
       const local=frame(b,x,z)
-      if(Math.abs(local.x)<3.33&&Math.abs(local.z)<(b.tower?3.29:2.98))return null
+      if(Math.abs(local.x)<3.69&&Math.abs(local.z)<3.4)return null
     }
-    for(const b of this.map.trees)if((b.x-x)**2+(b.z-z)**2<.31*b.scale*b.scale)return null
+    for(const b of this.map.trees)if((b.x-x)**2+(b.z-z)**2<(.41+.31*b.scale)**2)return null
+    for(const b of this.quay.obstacles)if((b.x-x)**2+(b.z-z)**2<(b.r+.31)**2)return null
+    if(this.life?.blocks(x,floor,z,.72))return null
     return floor
   }
   transfer(){
@@ -240,7 +271,24 @@ export class Town {
     this.pathInfo()
     return true
   }
+  approach(point,fade){
+    for(const b of this.map.bridges){
+      const q=frame(b,point.x,point.z)
+      if(Math.abs(q.z)>2.1||Math.abs(q.x)>4.3||point.y>=bridgeHeight(q.x))continue
+      const offset=1-smooth(.89,1,fade)
+      const along=(q.z<0?-2.68:2.68)-q.z
+      point.x+=(b.dx*along-b.dz*q.x*.56)*offset
+      point.z+=(b.dz*along+b.dx*q.x*.56)*offset
+      return true
+    }
+    return false
+  }
   blocked(x,z,y){
+    if(!this.onBoat&&y<sea+1.62){
+      const p=this.barge.position,a=this.barge.rotation.y
+      const dx=x-p.x,dz=z-p.z
+      if(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<.97&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<2.5)return true
+    }
     for(const b of this.map.lots){
       if(Math.abs(b.x-x)>6||Math.abs(b.z-z)>6||y>(b.tower?16:8.7))continue
       const q=frame(b,x,z)
@@ -248,28 +296,42 @@ export class Town {
     }
     for(const b of this.map.bridges){
       const q=frame(b,x,z)
-      if(Math.abs(q.z)<1.92&&Math.abs(q.x)<8.7&&y>bridgeHeight(q.x)-.97&&y<bridgeHeight(q.x)+1.12)return true
+      const sx=Math.abs(q.x),sz=Math.abs(q.z)
+      if(sz>2.04||sx>8.75)continue
+      // 与桥模型共享椭圆券拱。桥墩是实心，不能用桥面减去常量来估计拱底。
+      const ceiling=-.65+3.42*Math.sqrt(Math.max(0,1-((sx+.25)/4.3)**2))-.31
+      const deck=bridgeHeight(q.x)
+      // 岸上视角不往桥洞里钻，避免回望全城时从石栏或停靠的船中穿过。
+      if((!this.onBoat||y>=ceiling)&&y<deck+.29)return true
+      if(sz>1.03&&y>=deck-.27&&y<deck+1.72)return true
+      if(sx>2.14&&y>1.07&&y<deck)return true
     }
-    return y<this.map.height(x,z)+.26
+    for(const b of this.quay.obstacles)if(y<b.y+.25&&(x-b.x)**2+(z-b.z)**2<(b.r+.2)**2)return true
+    return y<Math.max(sea+.42,this.map.height(x,z)+.31)
   }
   advance(dt,time,input,sound){
     const {x,z,fast}=input
     if(this.onBoat){
       if(z)this.driving=false
       this.yaw-=x*dt*1.7
-      const speed=(this.driving?1:z)*(fast?8.1:4.6)
-      this.speed=mix(this.speed,speed,1-Math.exp(-dt*5))
+      const power=this.driving?1:z,sign=power<0?-this.dir:this.dir
+      const end=sign>0?this.line.len-this.s:this.s
+      const bend=this.map.course(this.line,this.s+sign*1.58).bend
+      const braking=this.line.closed?1:mix(.20,1,smooth(0,4,end))
+      const aligned=1-.94*smooth(.42,1.53,this.headingError)
+      const speed=power*(fast?7.65:4.45)*braking*(1-.54*bend)*aligned
+      this.speed=mix(this.speed,speed,1-Math.exp(-dt*(power?4.2:6.4)))
       this.s+=this.speed*dt*this.dir
       if(this.line.closed)this.s=(this.s+this.line.len)%this.line.len
       else if(this.s>this.line.len||this.s<0){
         this.s=clamp(this.s,0,this.line.len)
-        if(this.driving)this.dir*=-1
-        else this.speed=0
+        if(this.driving||z>0)this.dir*=-1
+        this.speed=0
       }
-      this.positionBoat(time)
+      this.positionBoat(time,dt)
       if((this.driving||Math.abs(z)>.1)&&!x&&!input.drag){
-        const angle=this.barge.rotation.y-this.yaw
-        this.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*dt*2.2
+        const angle=arc(this.barge.rotation.y-this.yaw)
+        this.yaw+=clamp(angle*(1-Math.exp(-dt*2.65)),-dt*1.14,dt*1.14)
       }
     }else{
       const actor=this.player.root
@@ -278,11 +340,15 @@ export class Town {
       const dx=(c*x-s*z)*pace*dt,dz=(-s*x-c*z)*pace*dt
       const here=actor.position
       const oldX=here.x,oldZ=here.z
-      for(const [u,v] of [[dx,0],[0,dz]]){
-        if(!u&&!v)continue
-        const X=clamp(here.x+u,-82,82),Z=clamp(here.z+v,-82,82)
-        const H=this.groundAt(X,Z)
-        if(H!=null&&Math.abs(H-here.y)<.39)here.set(X,H,Z)
+      // 掉帧时也逐小段沿墙滑动，避免跑步时一步越过栏杆转角和矮石墩。
+      const steps=Math.ceil(Math.hypot(dx,dz)/.14)
+      for(let j=0;j<steps;j++){
+        for(const [u,v] of [[dx/steps,0],[0,dz/steps]]){
+          if(!u&&!v)continue
+          const X=clamp(here.x+u,-82,82),Z=clamp(here.z+v,-82,82)
+          const H=this.groundAt(X,Z)
+          if(H!=null&&Math.abs(H-here.y)<.39)here.set(X,H,Z)
+        }
       }
       this.speed=Math.hypot(oldX-here.x,oldZ-here.z)/Math.max(dt,.0001)
       if(this.speed>.02){
@@ -298,29 +364,44 @@ export class Town {
     this.pathInfo()
   }
   release(){
+    if(this.lanterns.some(l=>l.userData.age<1.38))return
     const l=new T.Group()
-    const paper=new T.Mesh(new T.CylinderGeometry(.29,.23,.68,8,1,true),new T.MeshBasicMaterial({color:0xffb340,side:T.DoubleSide}))
+    const shade=new T.LatheGeometry([[.17,-.31],[.23,-.16],[.258,.14],[.224,.29],[.16,.32],[0,.32]].map(a=>new T.Vector2(...a)),12)
+    const color=[]
+    const tint=new T.Color()
+    for(let i=0;i<shade.attributes.position.count;i++){
+      const h=shade.attributes.position.getY(i)
+      tint.set(h>.23?0xd94b18:h<-.28?0xff9037:0xffce66)
+      tint.multiplyScalar(Math.floor(i/6)%2===0?.82:1.14)
+      color.push(tint.r,tint.g,tint.b)
+    }
+    shade.setAttribute('color',new T.Float32BufferAttribute(color,3))
+    const paper=new T.Mesh(shade,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
     l.add(paper)
-    const foot=new T.Mesh(new T.CylinderGeometry(.24,.23,.064,8),new T.MeshBasicMaterial({color:0xb23212}))
-    foot.position.y=-.34
+    const foot=new T.Mesh(new T.CylinderGeometry(.179,.174,.034,12),new T.MeshBasicMaterial({color:0xb23212}))
+    foot.position.y=-.31
     l.add(foot,lightPoints(l,[new T.Vector3()],3.1,0xff8f29))
     l.position.copy(this.focus)
-    const offset=innerWidth<innerHeight?.83:1.4
-    l.position.x+=Math.cos(this.yaw)*offset-Math.sin(this.yaw)*1.4
-    l.position.z-=Math.sin(this.yaw)*offset+Math.cos(this.yaw)*1.4
     l.userData.age=0
     this.root.add(l)
     this.lanterns.push(l)
   }
-  animate(dt,time,camera){
-    this.arrange(time,camera)
+  animate(dt,time,camera,shadow){
+    architectureTime.value=time
+    this.life.update(dt,time,camera)
+    this.arrange(time,camera,shadow)
     const paper=this.uniforms.paper.value
-    this.positionBoat(time)
     this.barge.visible=this.uniforms.progress.value>.84
-    this.boat.update(time,Math.abs(this.speed))
-    this.player.update(time,this.onBoat?0:this.speed)
+    this.boat.update(time,this.onBoat?Math.abs(this.speed):0)
+    const age=this.lanterns.at(-1)?.userData.age??5
+    const wind=.5+.5*Math.sin(time*1.42-this.focus.x*.19+this.focus.z*.095+Math.sin(time*.53)*.67)
+    this.player.update(time,this.onBoat?0:this.speed,{
+      aboard:this.onBoat,pace:Math.abs(this.speed),turn:this.onBoat?this.turn:0,bridge:this.bridgeMix,
+      release:smooth(0,.72,age)*(1-smooth(.91,1.86,age)),wind
+    })
     this.torch.intensity=1.8+this.uniforms.night.value*4
-    this.ground.wake.set(this.barge.position.x,.55+Math.abs(this.speed)*.21,this.barge.position.z)
+    this.ground.wake.set(this.barge.position.x,this.onBoat?Math.min(1.34,Math.abs(this.speed)*.255):0,this.barge.position.z)
+    this.ground.heading.set(Math.sin(this.barge.rotation.y),Math.cos(this.barge.rotation.y))
     this.playerShadow.visible=!this.onBoat
     this.playerShadow.position.copy(this.player.root.position)
     this.playerShadow.position.y+=.045
@@ -335,7 +416,7 @@ export class Town {
     this.birds.forEach((b,i)=>{
       const a=time*.13+i*.24
       const d=17+i*.93
-      b.root.position.set(this.focus.x+d*Math.cos(a),6.4+i*.73+Math.sin(a*3),this.focus.z+d*Math.sin(a))
+      b.root.position.set(this.focus.x+d*Math.cos(a),10.3+i*.73+Math.sin(a*3),this.focus.z+d*Math.sin(a))
       b.root.rotation.y=-a+pi
       b.root.scale.setScalar(1.17+paper*2.6)
       b.root.visible=this.uniforms.progress.value>1
@@ -343,7 +424,31 @@ export class Town {
     })
     for(const l of this.lanterns){
       l.userData.age+=dt
-      l.position.y+=dt*1.26;l.position.x+=dt*(.37+.28*Math.sin(time));l.position.z-=dt*.4;l.rotation.y+=dt*.5
+      const t=l.userData.age
+      if(t<.78){
+        const hand=this.player.root.userData.lanternHand
+        if(hand)hand.getWorldPosition(l.position)
+        else l.position.copy(this.focus)
+        l.position.y+=.345
+        l.scale.setScalar(smooth(.08,.58,t))
+      }else{
+        // 桥下放灯时，贴着水道先漂出桥洞再升起。
+        let driftX=.20+.24*wind,driftZ=.1,rise=1.26
+        const p=l.position
+        for(const b of this.map.bridges){
+          const a=frame(b,p.x,p.z)
+          if(Math.abs(a.z)>2.28||Math.abs(a.x)>8.8||p.y>bridgeHeight(a.x))continue
+          driftX=b.dx*(a.z>=0?1:-1)*1.98
+          driftZ=b.dz*(a.z>=0?1:-1)*1.98
+          rise=Math.min(0,1.35-p.y)
+        }
+        if(!this.blocked(p.x+driftX*dt,p.z+driftZ*dt,p.y+dt*rise)){
+          p.x+=dt*driftX;p.z+=dt*driftZ
+        }
+        if(!this.blocked(p.x,p.z,p.y+dt*rise))p.y+=dt*rise
+        l.rotation.y+=dt*.49
+        l.scale.setScalar(1-smooth(27,32,t))
+      }
       if(l.userData.age>32)l.removeFromParent()
     }
     this.lanterns=this.lanterns.filter(l=>{if(l.parent)return true;this.drop(l);return false})
@@ -352,7 +457,9 @@ export class Town {
   dispose(){
     this.root.removeFromParent()
     this.ground.dispose()
+    this.quay.dispose()
+    this.life.dispose()
     for(const b of this.batches)for(const {mesh} of b.meshes)mesh.dispose()
-    for(const m of [this.halos,this.motes,this.playerShadow,...this.lanterns])this.drop(m)
+    for(const m of [this.halos,this.motes,this.riverLights,this.playerShadow,...this.lanterns])this.drop(m)
   }
 }

@@ -4,6 +4,8 @@
 
 Draw a few strokes on paper. Each becomes a waterway through a small town in Jiangnan. Watch the roofs and bridges rise, ride a covered boat along your lines, then step ashore under a red umbrella. Return to the overhead view to see the original drawing.
 
+Try [山 at water level](https://liangkam.github.io/inkworld/#mountain). Enter the town and drag upward to skim the reflections. Cruise beneath a stone arch to watch the traveler lower the umbrella. On shore, follow the lantern carriers across the bridge. The same gust moves the willow branches, shop banners and the traveler's ribbons.
+
 ### First visit
 
 - Choose **Explore** to start with 水, the Chinese character for water. Select **Cruise** to drift down the canal. **Next stroke** switches waterways when the drawing has several strokes.
@@ -16,6 +18,8 @@ Draw a few strokes on paper. Each becomes a waterway through a small town in Jia
 Serve the repository root over HTTP, for example with `python -m http.server 8000 --bind 127.0.0.1`. Open [localhost](http://127.0.0.1:8000/). Use a modern browser with WebGL 2. The ES modules and [Three.js](vendor/LICENSE) are included. There is no build step.
 
 The terrain generator in [map.js](src/map.js) samples variable-width curves and calculates the distance to the banks. The same field guides bridge and house placement, the water shader and walking. [town.js](src/town.js) places the procedural models, [river.js](src/river.js) renders reflections and [audio.js](src/audio.js) turns the drawing into a musical theme.
+
+[inkwash.js](src/inkwash.js) uses depth and color gradients to draw ink outlines and paper grain. [life.js](src/life.js) animates the townspeople, swallows and falling blossoms. The camera checks the waterline, banks, bridge arches and buildings as it follows the traveler.
 
 [![A river town unfolds from the torn edge of a brushstroke. A small boat heads toward a moon bridge.](art/02-unfolding.png)](art/02-unfolding.png)
 
@@ -35,6 +39,8 @@ These four AI-generated illustrations are the original concept studies. The play
 如果能走进自己写的字，沿着一笔墨迹，你会走到哪里？
 
 [打开试玩](https://liangkam.github.io/inkworld/)，点「入城漫游」进入「水」字。点「顺流」穿过石拱桥，点「上岸」沿河散步。也可以点「提笔造境」，写一个字或随手画几笔，再点「墨化山河」。笔画会变成河道，桥和民居沿两岸生成。点「回望全城」可以再看整幅字。
+
+在[「山」字地图](https://liangkam.github.io/inkworld/#mountain)入城后向上拖动画面，可以贴近水面看灯影。船到拱桥下，旅人会俯身拢伞。上岸后可以跟着提灯人过桥，看风拂过柳梢、店幌和衣带。
 
 电脑用鼠标拖动环顾、滚轮缩放，W/S 划船，空格切换顺流，E 上下船，WASD 行走，Shift 奔跑，L 放天灯，H 隐藏或显示界面，Esc 返回。手机用手指写画、拖动看景，左侧摇杆控制移动。右上角可以切换中英文、开关音乐或复制作品链接。分享链接包含笔迹，收到链接的人可以重建这座城。
 

@@ -76,7 +76,8 @@ export function floodplain(paths) {
       if(last&&d<.01)continue
       length+=d
       seed=(Math.imul(31,seed)+Math.round(p.x*30+p.y*500))|0
-      line.push({x:p.x,z:p.y,r:clamp(1.75+p.z*2.55,1.7,5.3),s:(last?.s||0)+d,t:length})
+      // 细笔锋也要给船头在端点原地调转留出空间。
+      line.push({x:p.x,z:p.y,r:clamp(1.75+p.z*2.55,2.73,5.3),s:(last?.s||0)+d,t:length})
     }
     if(line.length>1) {
       line.len=line.at(-1).s
@@ -120,10 +121,22 @@ export function floodplain(paths) {
     let a=0,b=line.length-1
     while(a+1<b){let k=(a+b)>>1;if(line[k].s<=s)a=k;else b=k}
     const u=(s-line[a].s)/(line[b].s-line[a].s)
-    const A=line[Math.max(0,a-2)],B=line[Math.min(line.length-1,b+2)]
-    let dx=B.x-A.x,dz=B.z-A.z,l=Math.hypot(dx,dz)
+    // 插值两侧弦的方向，避免跨过采样点时整个船身在一帧内跳转。
+    const A=line[Math.max(0,a-2)],B=line[Math.min(line.length-1,a+2)]
+    const C=line[Math.max(0,b-2)],D=line[Math.min(line.length-1,b+2)]
+    let dx=mix(B.x-A.x,D.x-C.x,u),dz=mix(B.z-A.z,D.z-C.z,u),l=Math.hypot(dx,dz)
     if(l<.01){dx=0;dz=1;l=1}
     return {x:mix(line[a].x,line[b].x,u),z:mix(line[a].z,line[b].z,u),r:mix(line[a].r,line[b].r,u),t:mix(line[a].t,line[b].t,u)/length,dx:dx/l,dz:dz/l,s,line}
+  }
+  // 行船单独圆角，河岸仍然忠实于笔触。闭合处按弧长循环取样。
+  function course(line,s){
+    const p=at(line,s),a=at(line,s-1.46),b=at(line,s+1.46)
+    const left=at(line,s-2.9),right=at(line,s+2.9)
+    const vx=b.x-a.x+(right.x-left.x)*.32,vz=b.z-a.z+(right.z-left.z)*.32
+    const len=Math.hypot(vx,vz)
+    const k=line.closed?.24:.24*smooth(0,1.65,Math.min(p.s,line.len-p.s))
+    return {x:p.x+(a.x+b.x-2*p.x)*k,z:p.z+(a.z+b.z-2*p.z)*k,
+      yaw:Math.atan2(-vx,-vz),bend:1-smooth(1.3,4.65,len)}
   }
   const straight=(p,side,offset)=>({x:p.x+p.dz*side*offset,z:p.z-p.dx*side*offset})
   const bridges=[],lots=[],trees=[],taken=[]
@@ -141,6 +154,12 @@ export function floodplain(paths) {
         if(dist(q.x,q.z)<2.5||Math.abs(p.dz*(b.x-p.x)-p.dx*(b.z-p.z))>.68)valid=false
       }
       if(!valid)continue
+      // 桥洞只容纳中间的航道，避免交叉笔画或回头弯从桥墩里穿出。
+      if(lines.some(other=>other.some(q=>{
+        if(other===line&&Math.abs(q.s-p.s)<6)return false
+        const dx=q.x-p.x,dz=q.z-p.z
+        return Math.abs(dx*p.dx+dz*p.dz)<4.2&&Math.abs(dx*p.dz-dz*p.dx)<11
+      })))continue
       bridges.push({...p,angle:Math.atan2(p.dx,p.dz)})
       for(const v of [-7,-3,0,3,7]){const q=straight(p,1,v);reserve(q.x,q.z,2.45)}
       if(line.len<72||bridges.filter(b=>b.line===line).length>=2)break
@@ -183,5 +202,26 @@ export function floodplain(paths) {
     }
     return at(point.line,point.s)
   }
-  return {lines,main,dist,height,at,straight,field,birth,rand,sample,nearest,bridges,lots,trees,start}
+  // 让首桥两边有一高一低的店面，其他街巷避免相邻出现相同立面。
+  const anchor=at(main,start+9)
+  const seen=[]
+  for(const b of lots){
+    if(b.tower)continue
+    const pool=Math.hypot(b.x-anchor.x,b.z-anchor.z)<19?[1,2,4,6,8,5]:[0,1,2,3,4,5,6,7,8]
+    const at=Math.floor(rand()*pool.length)
+    for(let j=0;j<pool.length;j++){
+      b.variant=pool[(at+j)%pool.length]
+      if(seen.every(q=>q.variant!==b.variant||Math.hypot(q.x-b.x,q.z-b.z)>17))break
+    }
+    seen.push(b)
+  }
+  for(const tree of trees){
+    if(tree.d>2.5&&rand()>.19)continue
+    const d=Math.hypot(tree.x-anchor.x,tree.z-anchor.z)
+    if(rand()>(d>17?.46:.74))continue
+    const water=nearest(tree.x,tree.z)
+    tree.variant=rand()>.39?3:4
+    tree.angle=Math.atan2(tree.z-water.z,water.x-tree.x)+(rand()-.5)*.81
+  }
+  return {lines,main,dist,height,at,course,straight,field,birth,rand,sample,nearest,bridges,lots,trees,start}
 }

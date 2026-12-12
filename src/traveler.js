@@ -15,6 +15,13 @@ function group(parent, name, x = 0, y = 0, z = 0) {
   return node
 }
 
+// 在原模型的解剖坐标中放置一个旋转支点，原有网格和子关节沿用同一套坐标。
+function pivot(parent, name, x, y, z) {
+  const joint = group(parent, name, x, y, z)
+  const local = group(joint, name + '·局部', -x, -y, -z)
+  return { joint, local }
+}
+
 // 以运动部件为单位构造一张带顶点色的网格。数十根伞骨、舟板或发簪各自不增加绘制调用。
 class Surface {
   p = []
@@ -126,16 +133,16 @@ function plum(c, rnd) {
     for (let i = 0; i < 6; i++) {
       d += rnd() * .98 - .49
       const nx = x + cos(d) * len, ny = y + sin(d) * len
-      c.lineWidth = .3 + w * (1 - i * .14)
-      c.strokeStyle = '#571829aa'
+      c.lineWidth = .6 + w * (1 - i * .12)
+      c.strokeStyle = '#351414ec'
       c.beginPath()
       c.moveTo(x, y)
       c.lineTo(nx, ny)
       c.stroke()
       if (depth && i % 2 === 0) branch(nx, ny, d + (rnd() < .5 ? 1 : -1), len * .47, w * .42, depth - 1)
-      if (!depth && rnd() > .63) {
-        c.fillStyle = rnd() < .6 ? '#ffcb8bb0' : '#82182eb0'
-        const k = rnd() * 2 + 1
+      if (!depth && rnd() > .56) {
+        c.fillStyle = rnd() < .6 ? '#ffdeb4e6' : '#631323df'
+        const k = rnd() * 3.3 + 1.45
         for (let j = 0; j < 5; j++) {
           c.beginPath()
           c.arc(nx + k * cos(j * tau / 5), ny + k * sin(j * tau / 5), k * .86, 0, tau)
@@ -203,7 +210,7 @@ function parasol(parent, mat) {
   const stem = group(parent, '红梅油纸伞', .279, 1.275, -.238)
   const frame = new Surface()
   const bamboo = 0x743623
-  const cap = .841, radius = .576, ribs = 28
+  const cap = .841, radius = .69, ribs = 28
   const y = f => cap - .071 * f - .148 * f * f
   const ray = (a, f, delta = 0) => [sin(a) * radius * f, y(f) + delta, cos(a) * radius * f]
   frame.line(bamboo, .011, [[0, -.147, 0], [0, cap + .026, 0]], 9)
@@ -214,6 +221,7 @@ function parasol(parent, mat) {
   frame.oval(0x4e1f1a, 0, cap + .014, 0, .032, .022, .032)
   frame.oval(gold, 0, cap + .036, 0, .01, .012, .01)
   const edge = [], fan = new Surface()
+  const ribStart = frame.p.length / 3
   for (let i = 0; i < ribs; i++) {
     const a = i * tau / ribs
     frame.line(bamboo, .004, [0, .18, .4, .6, .8, 1.014].map(f => ray(a, f, -.004)), 4)
@@ -230,14 +238,35 @@ function parasol(parent, mat) {
     })
   }
   frame.line(0x641e16, .0035, [...edge, edge[0]], 4)
-  frame.mesh(stem, mat, '伞骨与铜扣')
+  const ribsMesh = frame.mesh(stem, mat, '伞骨与铜扣')
   const map = paint(plum)
   const paper = new THREE.MeshStandardMaterial({
     color: map ? 0xffffff : 0xe72c18, map, vertexColors: true, side: THREE.DoubleSide,
     roughness: .87, emissiveMap: map, emissive: map ? 0xffffff : 0xe72c18, emissiveIntensity: .42
   })
-  fan.mesh(stem, paper, '朱红伞面', false)
-  return stem
+  const paperMesh = fan.mesh(stem, paper, '朱红伞面', false)
+  // 临近桥洞时向下拢伞。只收伞面和肋条，握柄、伞顶和手腕的距离不变。
+  const layers = [ribsMesh, paperMesh].map((mesh, i) => {
+    const pos = mesh.geometry.attributes.position
+    const rest = pos.array.slice()
+    pos.setUsage(THREE.DynamicDrawUsage)
+    return { pos, rest, start: i ? 0 : ribStart, mesh }
+  })
+  let previous = 0
+  function fold(amount) {
+    if (abs(amount - previous) < .0008) return
+    previous = amount
+    for (const {pos, rest, start, mesh} of layers) {
+      for (let i=start; i<pos.count; i++) {
+        const x = rest[3*i], y = rest[3*i+1], z = rest[3*i+2]
+        const distance = Math.sqrt(x*x+z*z)/radius
+        pos.setXYZ(i, x*(1-.25*amount), y-amount*distance*.092, z*(1-.25*amount))
+      }
+      pos.needsUpdate = true
+      if (mesh === paperMesh) mesh.geometry.computeVertexNormals()
+    }
+  }
+  return { stem, fold }
 }
 
 function portrait(face) {
@@ -294,13 +323,16 @@ function tunic(b) {
   b.oval(gold, 0, 1.006, -.117, .03, .022, .009)
   b.oval(jade, 0, 1.006, -.126, .018, .013, .006)
   b.line(0x573427, .018, [[.143, 1.404, -.02], [.108, 1.35, .094], [.036, 1.26, .12],
-    [-.126, 1.064, .092], [-.174, .902, .073]])
+    [-.126, 1.064, .092], [-.144, .902, .129]])
   b.line(gold, .003, [[.105, 1.346, .115], [.028, 1.254, .141], [-.128, 1.065, .11]])
-  b.loft(0x6b432b, [[.73, .081, .047, -.19, .059], [.756, .109, .061, -.191, .06],
-    [.908, .093, .054, -.165, .057], [.925, .071, .046, -.158, .054]], 10)
-  b.loft(0x85552d, [[.819, .115, .068, -.186, .062], [.91, .101, .057, -.16, .062], [.928, .021, .018, -.149, .061]], 12)
-  b.oval(gold, -.193, .819, .132, .012, .013, .007)
-  // 右手始终握住伞柄，宽袖向下垂落。
+  b.loft(0x6b432b, [[.73, .081, .047, -.157, .138], [.756, .109, .061, -.158, .14],
+    [.908, .093, .054, -.137, .123], [.925, .071, .046, -.127, .117]], 10)
+  b.loft(0x85552d, [[.819, .115, .068, -.153, .136], [.91, .101, .057, -.137, .124], [.928, .021, .018, -.126, .11]], 12)
+  b.oval(gold, -.159, .819, .206, .012, .013, .007)
+}
+
+function holdingArm(b) {
+  // 右手与伞共用腕部空间，调整肘部时握点不漂移。
   b.loft(0x223c5a, [
     [.834, .016, .026, .249, -.082], [.863, .058, .101, .244, -.077],
     [1.051, .085, .14, .233, -.086], [1.178, .083, .134, .238, -.09],
@@ -340,16 +372,24 @@ function robe(parent) {
   const pos = skirt.geometry.attributes.position
   pos.setUsage(THREE.DynamicDrawUsage)
   // 每一圈共用同一套步幅相位，内裙在迈步侧向前撑开，背后两片外袍单独随风。
-  return (t, left, right, stride) => {
+  const waist = V(0, 0, 0)
+  return (t, left, right, stride, hips, wind, turn, afloat) => {
+    const weight = .054 + wind*.093 + afloat*.018
     for (let i = 0; i < rig.length; i++) {
       const [x, y, z, hem, fore, side, layer, leg] = rig[i]
       const flutter = sin(3 * t + 7 * y + 3 * side + .42 * layer)
-      const lift = layer > 1 ? 1.55 : 1
-      const wave = flutter * (.033 + .049 * stride) * lift
+      const wave = flutter * (.027 + .031 * stride + .048*wind)
+      const outside = layer > 1
+      const lift = outside ? 1.46 : .58
       const push = max(0, (1 - side * .38) * left * fore, (1 + side * .38) * right * fore)
-      pos.setXYZ(i, x + hem * (wave - .056 * lift) + leg * side * .033 * stride,
-        y + hem * (.25 * wave + stride * .032 + push * .083),
-        z + hem * (.027 * flutter + .057 * lift * stride) + leg * push * (fore > 0 ? .94 : -1.38))
+      // 腰封跟随骨盆，裙边逐渐过渡到自由飘动。内裙留在腿侧，仅外袍被风扬起。
+      const pinned = 1-leg
+      waist.set(x,y-.992,z).applyQuaternion(hips.quaternion)
+      const sail = outside ? hem * (.122+.072*wind) : 0
+      pos.setXYZ(i,
+        x + (waist.x+hips.position.x-x)*pinned + hem*lift*(wave-weight+.057*turn) + leg*side*.041*stride,
+        y + (waist.y+hips.position.y-y)*pinned + hem*(.27*wave+stride*.033+push*.088) + sail*(wind+.3*stride),
+        z + (waist.z+hips.position.z-z)*pinned + hem*(.019*flutter+.065*lift*stride) + sail*(.64+.35*flutter) + leg*push*(fore>0?.94:-1.38))
     }
     pos.needsUpdate = true
     skirt.geometry.computeVertexNormals()
@@ -366,41 +406,121 @@ function hairAndRibbon(node, mat) {
       [off - .053, -.62 + abs(i) * .042, .103]
     ], 7)
   }
+  const first = locks.p.length/3
+  const strips = []
   for (const d of [1, -1]) {
-    locks.grid(2, 22, (u, v) => {
-      const width = .033 * (1 - .62 * v)
-      locks.vertex(-v * (d > 0 ? .32 : .234) + .019 * sin(9 * v) + (u - .5) * width,
-        -v * (d > 0 ? .468 : .58) + .016 * cos(7 * v + d),
-        .13 * v + .023 * sin(13 * v + d) + .037 * d * v + .014 * u,
-        d > 0 ? 0x33506a : 0x142843, 1 + u * .26)
+    locks.grid(4, 28, (u, v) => {
+      const edge = u === 0 || u === 1
+      const color = d>0 ? (edge?0xe99458:0xc93c22) : (edge?0xb1d8c6:0x47899b)
+      locks.vertex(0,0,0,color,1.32+u*.23)
+      strips.push({u,v,d})
     })
   }
-  locks.mesh(node, mat, '长发与飘带')
+  const mesh = locks.mesh(node, mat, '长发与飘带')
+  const pos = mesh.geometry.attributes.position
+  const rest = pos.array.slice()
+  pos.setUsage(THREE.DynamicDrawUsage)
+  return (t, gust, lean, pace, boat) => {
+    // 发尾比头部滞后，两条绸带以不同波速传递阵风，带根固定在发簪。
+    const throwBack = .052+pace*.135+gust*.083
+    for (let i=0; i<first; i++) {
+      const x=rest[i*3], y=rest[i*3+1], z=rest[i*3+2]
+      const k=clamp(-y/.62), w=sin(t*2.62-4.8*k+17*x)
+      const pull = k*k*(.058 + .13*gust + .06*boat)
+      pos.setXYZ(i,x + pull*(w*.47+.57*lean-.89),
+        y+k*k*(.026*pace+.04*gust+.013*w),
+        z+k*(throwBack+.031*w))
+    }
+    for (let i=0;i<strips.length;i++) {
+      const {u,v,d} = strips[i]
+      const a=t*(3.7+d*.43)-v*9.8+d*2.7
+      const b=t*2.02-v*5.2+d*1.8
+      const width=(u-.5)*(.076-.017*v)
+      const lift=.072+.165*gust+.073*boat+.088*pace
+      const side=(d===1?.54:.39)+.26*gust+.12*boat
+      pos.setXYZ(first+i,
+        -v*side+v*v*(.21*lean+.066*sin(b))+.053*v*cos(a)+width*.27,
+        -.048-v*(d===1?.47:.614)+v*lift + v*(.079*sin(a)+.056*cos(b))+width*cos(a*.69),
+        .014+v*(.177+.19*pace+.085*gust+d*.054+.071*sin(b)) + width*sin(a*.69))
+    }
+    pos.needsUpdate=true
+    mesh.geometry.computeVertexNormals()
+  }
+}
+
+function freeArm(torso,mat) {
+  const left = group(torso, '垂袖', -.179, 1.373, 0)
+  const sleeve = new Surface()
+  sleeve.loft(0x294362, [[-.604, .059, .042, -.077, -.064], [-.597, .100, .144, -.073, .011],
+    [-.472, .095, .145, -.067, .018], [-.374, .088, .128, -.055, .024], [-.291, .079, .107, -.046, .038],
+    [-.128, .066, .086, -.025, .014], [0, .076, .078], [.038, .023, .031, .016, 0]], 23, .075)
+  for (const h of [-.597,-.572]) sleeve.loft(0xccab75,
+    [[h,.104,.148,-.072,.011],[h+.008,.104,.148,-.071,.011]],23,.075)
+  sleeve.line(0xc7bead,.044,[[-.077,-.616,-.071],[-.072,-.539,-.049]],12)
+  const palm = sleeve.p.length/3
+  sleeve.oval(0xf2bd91, -.08, -.637, -.078, .030, .05, .036)
+  for (let i=0;i<4;i++) {
+    const z=-.105+i*.017
+    sleeve.line(0xf2bd91,[.01,.008,.005,.002],[[-.084,-.654,z],[-.081,-.682,z],
+      [-.077,-.704+.002*i,z],[-.071,-.712+.003*i,z]],6)
+  }
+  sleeve.oval(0xe5aa79,-.06,-.644,-.107,.015,.031,.012,8)
+  const mesh=sleeve.mesh(left,mat,'左袖与掌')
+  const pos=mesh.geometry.attributes.position
+  const rest=pos.array.slice()
+  pos.setUsage(THREE.DynamicDrawUsage)
+  const elbow=V(-.046,-.291,.038)
+  const forearm=new THREE.Quaternion()
+  const angles=new THREE.Euler()
+  const point=V()
+  const down=new THREE.Quaternion()
+  const hand=group(left,'掌心')
+  function swing(step,stride,wave,bridge,release,turn,wind,lean) {
+    // 肩先展开，屈肘托起掌心。宽袖随小臂转动，袖底仍被重力拉向地面。
+    const carry=release*release
+    left.rotation.set((.076+wave*.116-.54*step*stride+.167*bridge)*(1-release),
+      -.387*release,-.086-.108*wave-.061*turn-1.235*release,'YZX')
+    const bend=.117+.244*stride+.054*wave
+    forearm.setFromEuler(angles.set(bend*(1-release),0,-.097*stride-.68*carry))
+    down.copy(lean).multiply(left.quaternion).invert()
+    point.set(0,-1,0).applyQuaternion(down)
+    const dx=point.x,dy=point.y,dz=point.z
+    for (let i=0;i<pos.count;i++) {
+      const x=rest[i*3],y=rest[i*3+1],z=rest[i*3+2]
+      const u=clamp((-.20-y)/.185)
+      const k=u*u*(3-2*u)
+      const fall=i<palm ? k*clamp((z+.059)*4.36)*(.211*release+.056*stride+.045*wind) : 0
+      point.set(x,y,z).sub(elbow).applyQuaternion(forearm).add(elbow)
+      pos.setXYZ(i,x+(point.x-x)*k+dx*fall,y+(point.y-y)*k+dy*fall,z+(point.z-z)*k+dz*fall)
+    }
+    pos.needsUpdate=true
+    mesh.geometry.computeVertexNormals()
+    hand.position.set(-.080,-.667,-.076).sub(elbow).applyQuaternion(forearm).add(elbow)
+  }
+  return {swing,hand}
 }
 
 export function makeTraveler() {
   const root = group(null, '渡墨人')
-  const torso = group(root, '身形')
+  const {joint:hips,local:torso}=pivot(root,'身形',0,.992,0)
   const mat = silk()
   const body = new Surface()
   tunic(body)
   body.mesh(torso, mat, '交领外袍')
-  const head = group(torso, '面容')
+  const {joint:neck,local:head}=pivot(torso,'面容',0,1.475,.001)
   const face = new Surface()
   portrait(face)
   face.mesh(head, mat, '眉眼与发簪')
   const locks = group(head, '风', 0, 1.654, .093)
-  hairAndRibbon(locks, mat)
-  const umbrella = parasol(torso, mat)
+  const ribbons=hairAndRibbon(locks, mat)
+  const {joint:shoulder,local:right}=pivot(torso,'执伞',.179,1.372,0)
+  const arm=new Surface()
+  holdingArm(arm)
+  arm.mesh(right,mat,'执伞袖')
+  const umbrella = parasol(right, mat)
   const dress = robe(root)
-  const left = group(torso, '垂袖', -.179, 1.373, 0)
-  const sleeve = new Surface()
-  sleeve.loft(0x233b58, [[-.635, .041, .039, -.057, .025], [-.621, .108, .133, -.07, .009],
-    [-.417, .091, .134, -.055, .014], [-.291, .079, .1, -.046, .038],
-    [-.128, .066, .086, -.025, .014], [0, .076, .078], [.038, .023, .031, .016, 0]], 23, .075)
-  sleeve.loft(0xa5865b, [[-.62, .11, .135, -.072, .008], [-.607, .111, .137, -.069, .009]], 23, .075)
-  sleeve.oval(0xf2bd91, -.08, -.605, -.075, .036, .077, .033)
-  sleeve.mesh(left, mat, '左袖')
+  const {swing,hand} = freeArm(torso,mat)
+  Object.defineProperty(root.userData,'lanternHand',{value:hand})
   const pendant = group(torso, '玉佩', .1, .984, .09)
   const tassel = new Surface()
   tassel.line(gold, .003, [[0, 0, 0], [.049, -.07, .053], [.03, -.149, .087]])
@@ -422,52 +542,82 @@ export function makeTraveler() {
     pos.setUsage(THREE.DynamicDrawUsage)
     const rest = pos.array.slice()
     // 着地阶段由真实行进距离推进鞋底；摆动时脚尖向下，着地前恢复水平。
-    return (phase, pace, stride, length) => {
+    return (phase, pace, stride, length, aboard, crouch) => {
       const cycle = (phase / tau + (d === 1 ? .5 : 0)) % 1
       const support = .5 - .14 * clamp((pace - 2) / 3)
       const swing = max(0, (cycle - support) / (1 - support))
       const angle = swing * PI
-      const foot = stride * length * (swing ? support * cos(angle) : cycle * 2 - support)
+      const foot = stride * length * (swing ? support * cos(angle) : cycle * 2 - support) + aboard*d*.048
       const lift = stride * sin(angle) ** 2 * (.07 + .025 * pace)
       const tilt = -.59 * stride * sin(angle) * (.6 + .5 * cos(angle))
       const slope = sin(tilt), bend = cos(tilt)
+      limb.position.x=d*(.074+.034*aboard)
       for (let i = 0; i < rest.length; i += 3) {
         const y = rest[i + 1], z = rest[i + 2]
         const nearFoot = clamp((-y - .63) / .13)
         const ankle = ((y + .78) * (bend - 1) - z * slope) * nearFoot
-        pos.setY(i / 3, max(-.835, y + lift * clamp(-y / .74) + ankle))
+        pos.setY(i / 3, max(-.835, y + lift * clamp(-y / .74) + ankle - crouch*clamp((y+.696)*1.5)))
         pos.setZ(i / 3, z + foot * clamp(-y / .735)
           + nearFoot * ((y + .78) * slope + z * (bend - 1))
-          - .091 * stride * sin(angle) ** 2 * (1 - abs(y + .41) / .43))
+          - (.091 * stride * sin(angle) ** 2 + crouch*.81) * (1 - abs(y + .41) / .43))
       }
       pos.needsUpdate = true
       return foot
     }
   })
-  let last, phase = 0, stride = 0
-  function update(time, speed = 0) {
+  let last, phase = 0, stride = 0, deck=0, wind=0, turn=0, bridge=0, sail=0
+  function update(time, speed = 0, state = {}) {
     const dt = max(0, min(.1, time - (last ?? time)))
     last = time
-    const pace = min(6, abs(speed))
-    stride += (clamp(pace / 3.2) - stride) * (1 - Math.exp(-dt * 10))
-    const length = .67 + .083 * pace
-    phase += dt * PI * pace / length
-    const leftFoot = legs[0](phase, pace, stride, length)
-    const rightFoot = legs[1](phase, pace, stride, length)
-    const step = cos(phase + .2), bob = .027 * stride * sin(phase * 2 - 1.6)
-    const breath = .006 * sin(2.65 * time)
-    // 以腰封为俯身支点，避免加速时上衣与裙腰前后错开。
-    torso.position.set(.023 * stride * cos(phase), breath + bob, sin(pace * .012))
-    torso.rotation.set(-pace * .012, step * stride * .078, stride * .018 * cos(phase))
-    head.rotation.y = -.72 * torso.rotation.y + .054 * sin(time * .95)
-    left.rotation.x = step * stride * -.48 + .046 * sin(time * 1.71)
-    locks.rotation.x = -.07 - .108 * stride + .028 * sin(3.1 * time)
-    locks.rotation.z = -.058 + .072 * sin(time * 2.18)
-    pendant.rotation.z = .073 * sin(time * 3.5) + stride * .146 * sin(phase - 1.5)
-    umbrella.rotation.z = .196 + .021 * sin(time * 1.43) + .034 * stride * cos(phase)
-    umbrella.rotation.x = .058 + .027 * sin(time * 1.94)
-    umbrella.rotation.y = .13 * sin(time * .73)
-    dress(time, leftFoot, rightFoot, stride)
+    const aboard=!!state.aboard
+    const pace = aboard ? 0 : min(6,abs(speed))
+    const release=clamp(state.release ?? 0)
+    const approach=(value,target,rate)=>value+(target-value)*(1-Math.exp(-dt*rate))
+    deck=approach(deck,aboard?1:0,7)
+    wind=approach(wind,clamp(state.wind ?? .26),4.4)
+    turn=approach(turn,max(-1,min(1,state.turn ?? 0)),5.85)
+    bridge=approach(bridge,aboard?clamp(state.bridge ?? 0):0,6.2)
+    sail=approach(sail,aboard?clamp((state.pace ?? abs(speed))/5):0,4.1)
+    stride = aboard ? 0 : approach(stride,clamp(pace/2.45),11)
+    const length = .628 + .092*pace
+    phase += dt * PI * pace / (length*max(.44,stride))
+    const step=cos(phase+.25), bob=.032*stride*sin(phase*2-1.63)
+    const breath=sin(2.02*time+.23*sin(time*.543))
+    const roll=sin(1.88*time-.38), heave=sin(time*2.17-.25)
+    const twist=sin(.774*time+.6*sin(1.47*time))
+    const glance=sin(.59*time-.56)
+    const look=(glance**3*.62+.13*twist)*(.39+.61*deck)*(1-.85*bridge)*(1-release)
+    const swell=deck*(.42*roll+.23*sin(time*1.21))+.23*breath
+    const gust=clamp(wind*.81+sail*.27+stride*.22+.08*sin(2.73*time))
+    const crouch=bridge*.103+deck*(.018+.014*heave)+.013*release+.031*turn*turn
+    const leftFoot = legs[0](phase,pace,stride,length,deck,crouch)
+    const rightFoot = legs[1](phase,pace,stride,length,deck,crouch)
+    // 船摇后略延迟屈膝，脚底仍在甲板上。转身先看向来处，再由肩胯接住重心。
+    const yaw=step*stride*.135+.34*look+.24*turn+.254*release
+    hips.position.set(-.032*swell-.04*turn-.03*release+.023*stride*sin(phase),
+      .992+.009*breath+bob-crouch, -.013*heave*deck+.025*bridge)
+    hips.rotation.set(-.021*pace-.23*bridge-.04*sail+.035*swell+.026*release,
+      yaw,.033*stride*cos(phase)+.065*swell+.127*turn+.048*release,'YXZ')
+    neck.rotation.set(.053*twist+.02*breath-.19*bridge+.291*release+.023*step*stride,
+      look+.286*turn+.53*release-.105*step*stride,-.047*twist-.075*turn,'YXZ')
+    swing(step,stride,swell,bridge,release,turn,gust,hips.quaternion)
+    // 每隔数秒换一次执伞角度。桥下低头拢伞，放灯时将伞让向身侧。
+    const grip=sin(.935*time+.65*twist)
+    shoulder.rotation.set(.076*grip+.044*swell-.12*bridge-.023*release,
+      .076*twist-.127*release, .029*grip+.067*swell-.037*bridge)
+    const u=umbrella.stem
+    u.rotation.z=.27+.028*sin(time*1.43)+.034*stride*cos(phase)+.058*twist
+      -.098*turn-.048*swell-.148*bridge-.364*release
+    u.rotation.x=.213+.027*sin(time*1.94)-.076*grip+.036*gust-.041*bridge
+    u.rotation.y=.13*sin(time*.73)+.165*grip+.137*turn
+    umbrella.fold(bridge)
+    locks.quaternion.copy(neck.quaternion).invert()
+    locks.rotateX(-.048-.106*stride+.035*sin(3.1*time))
+    locks.rotateZ(-.071+.088*sin(time*2.18)+.16*turn)
+    ribbons(time,gust,turn,stride,deck)
+    pendant.rotation.z=.092*sin(time*3.5)+stride*.191*sin(phase-1.5)+.29*turn-.104*gust
+    pendant.rotation.x=-.21*gust-.078*swell
+    dress(time,leftFoot,rightFoot,stride,hips,gust,turn,deck)
   }
   update(0)
   return {root, update}
@@ -570,10 +720,36 @@ export function makeBoat() {
   blade.mesh(oar, silk(), '桨叶')
   root.userData.stand = [0, .19, -.91]
   root.userData.lamp = [.21, .98, 1.72]
+  // 桨叶绕支点入水、推水、翻刃、回桨。相位对时间积分，加减速不会让木桨跳位。
+  const bladeAxis=V(-.571,-.58,.94).normalize()
+  const feather=new THREE.Quaternion()
+  const pitch=new THREE.Euler(0,0,0,'YXZ')
+  const foam=new Surface()
+  for (let i=0;i<9;i++) {
+    const a=i*2.37, r=.085+.012*i
+    foam.oval(0xc2e5d7,r*sin(a),.012+.02*sin(a*3),r*cos(a),.011,.016+.008*cos(a),.01,4)
+  }
+  const water=foam.mesh(root,new THREE.MeshBasicMaterial({color:0xcee9dc,vertexColors:true}), '出桨水珠',false)
+  let phase=0, previous, force=0
   function update(time, speed = 0) {
-    const gain = clamp(abs(speed) / 3.4)
-    oar.rotation.y = .05 + gain * .35 * sin(3.5 * time)
-    oar.rotation.x = -.18 * gain * cos(3.5 * time)
+    const dt=max(0,min(.12,time-(previous??time)))
+    previous=time
+    force+=(clamp(abs(speed)/3.1)-force)*(1-Math.exp(-dt*5.8))
+    phase+=dt*(1.9+min(7,abs(speed))*.39)
+    const a=phase-.154*sin(phase)
+    const lift=cos(a), pull=sin(a)
+    const turn=.015+force*(-.147+.372*pull)
+    // 水下划行段持续略长，回程压低桨柄，桨尖离水。
+    pitch.set(-.077+force*(.219*lift+.027)+.014*sin(2.1*time),turn,0)
+    oar.quaternion.setFromEuler(pitch).multiply(feather.setFromAxisAngle(bladeAxis,
+      force*(.24+1.01*clamp(-lift*1.6))))
+    const u=(a/tau+1)%1
+    water.visible=force>.33 && u>.278 && u<.481
+    if (water.visible) {
+      const f=(u-.278)/.203
+      water.position.set(-.925-.086*f,.037+.139*4*f*(1-f),2.282+.54*f)
+      water.scale.set(.32+f,sin(f*PI),.32+f).multiplyScalar(force)
+    }
     fire.color.setScalar(2.13 + .16 * sin(time * 9) + .094 * sin(time * 5.3))
   }
   update(0)

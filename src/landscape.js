@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { treeTime } from './landscape-trees.js'
 export { makeTree } from './landscape-trees.js'
 
 const tau = Math.PI * 2
@@ -45,8 +46,8 @@ uniform float hour, clock;
 varying vec3 world;
 const vec3 sun = vec3(-.57977, .41983, -.69972);
 vec3 mistTint(float facing){
-  return mix(mix(vec3(.80,.835,.81),vec3(1.,.846,.653),facing),
-             mix(vec3(.41,.592,.68),vec3(.82,.824,.70),facing),hour);
+  return mix(mix(vec3(.917,.927,.881),vec3(.999,.947,.847),facing),
+             mix(vec3(.409,.574,.644),vec3(.637,.68,.648),facing),smoothstep(.26,1.,hour));
 }
 vec4 inkColor(vec3 display, float alpha) {
   return vec4(pow(max(display,vec3(.001)),vec3(2.2)),alpha);
@@ -62,35 +63,34 @@ const sky = common + `
 void main(){
   vec3 d=normalize(world-cameraPosition);
   float up=max(d.y,0.);
+  float night=smoothstep(.26,1.,hour);
   float glow=max(0.,dot(d,sun));
   float r=length(d-sun);
-  float day=1.-hour;
-  vec2 p=d.xz/(.31+up)*vec2(.38,.31)+vec2(.0033*clock,.37);
+  vec2 p=d.xz/(.25+up)*vec2(.32,.22)+vec2(.0019*clock,.37);
   vec4 swirl=texture2D(wash,p*.52);
   vec4 clouds=texture2D(wash,p+swirl.gb*.105);
-  vec4 fine=texture2D(wash,p*3.27+vec2(-.006*clock,swirl.g*.18));
+  vec4 fine=texture2D(wash,p*3.27+vec2(-.004*clock,swirl.g*.18));
   float n=.53*clouds.g+.31*swirl.g+.16*fine.g;
-  vec3 horizon=mix(vec3(1.,.864,.696),vec3(.623,.743,.794),hour);
-  vec3 zenith=mix(vec3(.21,.56,.635),vec3(.043,.15,.29),hour);
-  vec3 col=mix(horizon,zenith,1.-exp(-up*3.62));
-  float broken=smoothstep(.43,.59,n)*smoothstep(.03,.28,up);
-  vec3 amber=mix(vec3(.985,.865,.69),vec3(.985,.741,.514),pow(glow,5.));
-  vec3 cloud=mix(mix(amber,vec3(.463,.584,.595),smoothstep(.49,.72,n)),mix(vec3(.435,.644,.755),vec3(.176,.33,.45),smoothstep(.51,.68,n)),hour);
-  float rim=smoothstep(.44,.515,n)*(1.-smoothstep(.51,.568,n));
-  col=mix(col,cloud+vec3(.148,.117,.083)*rim,broken*.94);
-  col+=vec3(.032,.03,.028)*smoothstep(.1,.35,up)*(clouds.b+fine.b-1.);
-  // 夜色里保留一小片余晖，月盘在高空薄云后。
-  col+=mix(vec3(.52,.28,.093),vec3(.26,.116,.04),hour)*pow(glow,7.);
-  col+=mix(vec3(1.,.67,.22),vec3(.32,.144,.065),hour)*exp(-r*8.);
-  col+=vec3(1.,.9,.68)*day*(1.-smoothstep(.033,.035,r));
+  vec3 zenith=mix(vec3(.674,.746,.746),vec3(.047,.142,.238),night);
+  vec3 horizon=mix(vec3(.951,.921,.862),vec3(.589,.676,.715),night);
+  vec3 col=mix(horizon,zenith,1.-exp(-up*2.6));
+  float broken=smoothstep(.381,.58,n)*smoothstep(.015,.21,up);
+  vec3 cloud=mix(vec3(1.,.977,.918),vec3(.511,.641,.722),night);
+  cloud-=vec3(.223,.185,.136)*smoothstep(.48,.74,n);
+  col=mix(col,cloud,broken*.78);
+  col+=vec3(.054,.052,.048)*(clouds.b+fine.b-1.);
+  // 晨雾间一轮淡朱，入夜后再显出高空的月盘。
+  col+=vec3(.107,.071,.028)*pow(glow,8.)*(1.-night);
+  vec3 dawn=vec3(.819,.299,.188)+vec3(.088,.127,.133)*clouds.g;
+  col=mix(col,dawn,(1.-night)*(1.-smoothstep(.036,.037,r))*(.89-.29*broken));
   vec3 moon=normalize(vec3(.25,.55,-.832));
   float m=length(d-moon);
-  col+=vec3(.8,.92,1.)*hour*(.32*exp(-m*14.)+(1.-smoothstep(.038,.04,m))*.895);
-  if(hour>.025 && up>.11) {
+  col+=vec3(.827,.904,1.)*night*(.43*exp(-m*13.)+(1.-smoothstep(.035,.037,m))*.78);
+  if(night>.28 && up>.11) {
     vec2 c=(d.xz/(.44+up))*67.;
     vec4 seed=texture2D(wash,(floor(c)+.5)/256.);
     float star=1.-smoothstep(.012,.087,length(fract(c)-(.15+.7*seed.rb)));
-    col+=hour*vec3(.9,.98,1.)*star*step(.951,seed.a)*(1.-broken*.9)
+    col+=night*vec3(.9,.98,1.)*star*step(.951,seed.a)*(1.-broken*.9)
          *smoothstep(.11,.34,up)*(.74+.26*sin(clock*1.56+seed.g*90.));
   }
   gl_FragColor=inkColor(col,1.);
@@ -128,27 +128,27 @@ void main(){
   float ridge=crag.y*.72+.28*brushTilt;
   float light=clamp(.39+.58*dot(n,sun)+.21*n.y+.22*(stroke.g-.5),.0,1.);
   float edge=pow(1.-min(abs(dot(n,viewDir)),1.),2.6);
-  // 山脊石青，陡崖露赭，两种底色在断续的斧劈皴上叠加。
-  vec3 jade=mix(vec3(.036,.165,.19),vec3(.16,.599,.531),light);
-  vec3 stone=mix(vec3(.254,.323,.307),vec3(.914,.743,.504),light);
-  float bare=smoothstep(.46,.74,stroke.g+.15*split.g+.13*(1.-n.y)-.28*y);
-  vec3 col=mix(jade,stone,bare);
-  col+=vec3(.083,.21,.19)*(ridge-.53);
-  float washLine=(1.-smoothstep(.027,.081,abs(split.g-.47)))*smoothstep(.32,.71,stroke.g);
-  float crack=1.-smoothstep(.0,.035,abs(split.g-.535));
-  float vein=1.-smoothstep(.0,.046,abs(stroke.g-.385));
-  col*=1.-.34*washLine-.33*edge-.26*(1.-ridge)-.18*crack-.29*vein;
-  col+=vec3(.145,.107,.089)*(grain.b+grain.g-1.);
-  col+=vec3(.884,.663,.302)*smoothstep(.71,.82,grain.g)*smoothstep(.52,.82,ridge)*(.3+light);
-  float moss=smoothstep(.47,.84,n.y+.32*grain.g)*smoothstep(.41,.74,stroke.g+split.g*.24);
-  col=mix(col,vec3(.1,.235,.188)*(.7+.55*light),moss*.82);
-  if(crag.z>.5) col=vec3(.024,.1,.08)*(.77+.62*stroke.g);
-  float low=1.-smoothstep(0.,.39,y);
-  col=mix(col,col*vec3(.39,.823,.99)+vec3(.003,.037,.098),hour);
-  float air=1.-exp(-max(0.,distanceToEye-58.)*.00235);
-  float haze=clamp(.018+.89*air+.38*low+.06*(grain.g-.5)+.18*sunStrength,0.,.94);
-  col=mix(col,mistTint(sunStrength),haze);
-  col+=vec3(1.,.622,.226)*pow(towardSun,16.)*(.066+.098*edge)*(1.-hour*.64);
+  // 斧劈皴用陡直笔触，峰顶墨色实，山脚逐层晕开。凹处积墨，受光的石壁留白。
+  float night=smoothstep(.26,1.,hour);
+  vec3 paper=mistTint(sunStrength);
+  vec3 ink=mix(vec3(.072,.148,.152),vec3(.017,.073,.104),night);
+  float washLine=(1.-smoothstep(.012,.048,abs(split.g-.47)))*smoothstep(.42,.71,stroke.g);
+  float crack=1.-smoothstep(.002,.062,abs(split.g-.535));
+  float vein=1.-smoothstep(.004,.035,abs(stroke.g-.385));
+  float crest=smoothstep(.65,.96,y+.17*(split.g-.56));
+  float rock=smoothstep(.43,.76,stroke.g+.12*split.g+.085*(1.-n.y)-.18*y);
+  float fleck=smoothstep(.52,.68,grain.g)*smoothstep(.49,.68,stroke.g+.12*split.g);
+  float pigment=.598-.173*light+.27*crest-.21*rock+.143*edge+.286*(ridge-.58);
+  pigment+=.204*washLine+.17*crack+.143*vein+.132*fleck+.136*(grain.b-.5);
+  pigment+=.12*smoothstep(.47,.73,n.y+.34*grain.g);
+  vec3 col=mix(paper,ink,clamp(pigment+night*.16,0.,1.));
+  col+=vec3(.042,.012,-.042)*rock;
+  col+=vec3(-.024,.038,.028)*smoothstep(.39,.8,y);
+  if(crag.z>.5) col=ink*(.69+.47*stroke.g);
+  float low=(1.-smoothstep(-7.,18.,world.y))*.35+.37*(1.-smoothstep(.1,.52,y));
+  float air=1.-exp(-max(0.,distanceToEye-133.)*.00227);
+  float haze=clamp(.015+.786*air+.78*low+.083*(grain.g-.5)+.068*sunStrength,0.,.94);
+  col=mix(col,paper,haze);
   gl_FragColor=inkColor(col,1.);
   #include <colorspace_fragment>
 }`
@@ -165,14 +165,14 @@ void main(){
   vec4 eddy=texture2D(wash,p);
   vec4 tiny=texture2D(wash,p*3.24+eddy.gg*.18-vec2(.004*clock,0.));
   float cloud=.54*eddy.g+.25*tiny.g+.21*flow.g;
-  float curve=h+1.74*(flow.r-.5)+.6*(eddy.g-.5);
-  float opacity=smoothstep(.256,.67,cloud-.221*abs(curve))
+  float curve=h+1.81*(flow.r-.5)+.64*(eddy.g-.5);
+  float opacity=smoothstep(.224,.586,cloud-.192*abs(curve))
     *(1.-smoothstep(1.05,1.91,abs(h)));
-  vec3 col=mix(vec3(.976,.937,.866),vec3(.718,.84,.89),hour);
+  vec3 col=mix(vec3(.999,.98,.928),vec3(.699,.797,.877),smoothstep(.26,1.,hour));
   float light=pow(max(0.,dot(ray,sun)),5.);
   col+=vec3(.11,.049,-.043)*light;
   col*=1.+.14*(tiny.g-.45)+.068*clamp(curve,-1.,1.);
-  gl_FragColor=inkColor(col,opacity*.82);
+  gl_FragColor=inkColor(col,opacity*.79);
   #include <colorspace_fragment>
 }`
 
@@ -244,7 +244,7 @@ function mountains(rand) {
     for(let i=0;i<arc;i++){
       const a=i*tau/arc,t=j/tiers
       const d=112+t*54
-      const h=13+6*sin(a*6)+3*sin(17*a)+2*cos(42*a)+1.5*rand()
+      const h=7.2+3.3*sin(a*6)+1.9*sin(17*a)+1.1*cos(42*a)+1.3*rand()
       const y=-5+(h+5)*Math.pow(sin(t*Math.PI),.81)+t*sin(i*.52+j*1.4)
       const x=sin(a)*d,z=-cos(a)*d
       const id=vertex(x,y,z,x*.019,z*.015,.238+t*.52,.66)
@@ -256,7 +256,7 @@ function mountains(rand) {
   }
   for(let i=0;i<arc;i++) {
     const idx=3*(arc*(3+Math.floor(rand()*3))+i)
-    if(rand()>.32) pine(...xyz.slice(idx,idx+3),tau*i/arc,.93+rand()*3.6)
+    if(rand()>.32) pine(...xyz.slice(idx,idx+3),tau*i/arc,.62+rand()*2.12)
   }
   for(let band=0;band<3;band++) {
     const count=[15,21,27][band]
@@ -268,7 +268,7 @@ function mountains(rand) {
       const open=1-.72*exp(-12*(1-cos(a+.69)))
       const amp=clamp(.55+.24*sin(a*3+1.4*band)+.13*cos(a*8)+.52*(rand()-.5))
       const shape=.91+.12*sin(a*4.42+band)+.065*cos(a*7.37+.41)
-      const h=([22,65,110][band]+[73,125,192][band]*amp)*open*shape
+      const h=([12,35,74][band]+[54,103,158][band]*amp)*open*shape
       const w=span*(.42+rand()*.38),depth=span*(.26+rand()*.21)
       cliff(a,dist,w,depth,h,band===0?28:20,band===0?19:14,band<2)
       for(let k=0;k<2;k++) {
@@ -302,7 +302,7 @@ export function makeLandscape() {
   }))
   root.add(skyMesh,hills)
   // 云雾切过山腰，镜头移动时可以观察到各层之间的视差。
-  for(const [radius,height,span] of [[134,11,12],[176,26,16],[274,56,24],[409,116,37]]) {
+  for(const [radius,height,span] of [[121,5,5.8],[165,17,9],[274,41,21],[409,82,36]]) {
     const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,4*span,96,1,true),
       new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:clouds,
         uniforms:{...uniforms,height:{value:height},span:{value:span}},
@@ -312,6 +312,7 @@ export function makeLandscape() {
     root.add(ribbon)
   }
   return {root,update(time,camera,night=0){
+    treeTime.value=time
     uniforms.clock.value=time
     uniforms.hour.value=night
     skyMesh.position.copy(camera.position)
