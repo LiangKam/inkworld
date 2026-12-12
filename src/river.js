@@ -49,7 +49,7 @@ function paperNoise(){
 const common=String.raw`
 uniform sampler2D field;
 uniform sampler2D grain;
-uniform float paper, progress, time, night;
+uniform float paper, progress, time, night, season;
 varying vec3 wPos;
 float noise(vec2 x) {return texture2D(grain,x/256.).r;}
 float fb(vec2 p) {
@@ -85,6 +85,12 @@ vec3 slate=mix(vec3(.154,.175,.166),vec3(.47,.423,.329),noise(floor(tile)*5.));
 slate*=.79+.22*fine+ink*.23;
 slate*=1.-seam*.44*(1.-smoothstep(15.,48.,distance(cameraPosition,wPos)));
 vec3 pavement=mix(moss,slate,stone);
+if(season==1.)pavement*=vec3(.52,.76,.78);
+if(season==2.)pavement=mix(pavement,vec3(.55,.13,.013),.56*smoothstep(.55,.79,stain*.42+ink*.58));
+if(season==3.){
+  float settle=smoothstep(.19,.52,stain*.5+.34*ink+.16*fine-.065*stone);
+  pavement=mix(pavement*vec3(.72,.81,1.),vec3(.823,.91,1.)*(.894+.23*ink),.94*settle);
+}
 float dirt=smoothstep(5.,7.,d)*(1.-smoothstep(6.,9.,d));
 diffuseColor.rgb=mix(pavement,vec3(.16,.147,.103)*(.76+ink*.52),dirt*.33);
 `
@@ -92,9 +98,18 @@ diffuseColor.rgb=mix(pavement,vec3(.16,.147,.103)*(.76+ink*.52),dirt*.33);
 const groundFinish=String.raw`
 outgoingLight*=mix(1.,bank.b,flow);
 outgoingLight+=vec3(1.,.39,.08)*bank.a*flow*(.074+night*.74);
+if(season==1.){
+  // 雨中的石板留下一些低洼水迹；低机位时映出天光和檐下的灯色。
+  float puddle=stone*(1.-smoothstep(.29,.54,ink+.087*fine))*bank.b;
+  float grazing=1.-abs(normalize(cameraPosition-wPos).y);
+  outgoingLight+=puddle*grazing*(vec3(.086,.173,.187)*(1.-.71*night)+vec3(.29,.13,.039)*bank.a);
+}
 float cloud=fb(p*.096);
 float fibers=noise(vec2(p.x*.56+p.y*.3,p.y*4.7));
 vec3 rice=vec3(.92,.821,.65)*(.94+.05*(cloud-.5)+.06*ink+.033*fibers+.043*(fine-.5));
+if(season==1.)rice=mix(rice,vec3(.738,.859,.794),.6);
+if(season==2.)rice*=vec3(1.023,.953,.864);
+if(season==3.)rice=mix(rice,vec3(.787,.876,.98),.68);
 rice+=vec3(.06,.048,.027)*sin(p.x*.033-p.y*.025);
 float edge=d+3.8*(ink-.5)+4.5*(stain-.49)+.54*(fine-.5);
 float unit=smoothstep(-4.,4.,edge);
@@ -151,6 +166,20 @@ export function makeGround(map, lightState){
     uniform mat4 reflectionVP;
     uniform vec3 wake;
     uniform vec2 heading;
+    // 两层错位雨点，各自扩散成一大一小的同心波；像素跨过波峰时用导数软化。
+    vec3 raindrop(vec2 p,float speed){
+      vec3 rnd=texture2D(grain,(floor(p)+.5)/256.).rgb;
+      float age=fract(time*speed+rnd.z);
+      vec2 q=fract(p)-.5-(rnd.xy-.5)*.34;
+      float d=length(q);
+      float spread=d-(.183+.142*rnd.x)*sqrt(age);
+      float width=clamp(.011+fwidth(d)*.6,.011,.059);
+      float rim=1.-smoothstep(.0,width,abs(spread));
+      float inner=1.-smoothstep(.0,width,abs(spread+.072));
+      float gleam=.48+.46*abs(dot(q/max(.001,d),vec2(.714,.7)));
+      return vec3(q/max(.001,d)*(rim-inner),(rim+.38*inner)*gleam)
+             *smoothstep(.04,.13,age)*(1.-age)*(.42+.58*rnd.y);
+    }
     void main() {
        vec2 p=wPos.xz;
        vec4 f=readField(p);
@@ -173,6 +202,12 @@ export function makeGround(map, lightState){
        float ripple=amplitude*exp(-abs(wing)*1.75)*sin(fold);
        vel+=vec2(sign(across),.74)*ripple*.42;
        vel+=sin(ring*10.-time*3.1)*exp(-ring*.62)*.125;
+       vec3 rain=vec3(0.);
+       if(season==1.&&paper<.99){
+         rain=(raindrop(p*1.36,1.05)+raindrop(q*1.94+14.,1.62))*(1.-smoothstep(9.,24.,distance(wPos,cameraPosition)));
+         rain*=smoothstep(.34,.83,f.b);
+         vel+=.73*rain.xy;
+       }
        float deep=smoothstep(.0,4.,-f.r);
        float n=fb(p*1.15+vel*.44+a*.23);
        vec3 color=mix(vec3(.041,.179,.153),vec3(.016,.15,.17),deep)*(.74+.74*n);
@@ -201,6 +236,13 @@ export function makeGround(map, lightState){
        color*=1.-.62*(1.-smoothstep(.52,1.08,abs(across)))*(1.-smoothstep(1.47,2.56,abs(along)));
        color*=.65+.35*smoothstep(.0,1.08,-f.r);
        color*=.82+.18*f.b;
+       if(season==1.)color=color*vec3(.63,.95,.987)+vec3(.29,.51,.52)*rain.z*(1.-night*.68);
+       if(season==2.)color*=vec3(1.286,1.,.804);
+       if(season==3.){
+         color*=vec3(.813,.993,1.263);
+         float ice=1.-smoothstep(.02,.4,-f.r+(n-.5)*.83);
+         color=mix(color,vec3(.584,.75,.88)*(1.-night*.64),ice*.69);
+       }
        vec3 fresh=mix(vec3(.91,.81,.637)*(.925+.13*n),vec3(.012,.023,.026)*(.4+n),spread);
        gl_FragColor=vec4(mix(fresh,color,rise),1.);
        #include <colorspace_fragment>

@@ -33,7 +33,7 @@ const fragmentShader=`
 varying vec2 uv0;
 uniform sampler2D art,depth,grain;
 uniform vec2 pixel;
-uniform float paper,night;
+uniform float paper,night,season;
 float grey(vec3 col){return dot(col,vec3(.263,.619,.118));}
 vec3 sampleInk(vec2 uv){return sqrt(max(texture2D(art,uv).rgb,vec3(0.)));}
 void main(){
@@ -71,12 +71,25 @@ void main(){
   vec3 rice=mix(vec3(1.,.98,.921),vec3(.723,.813,.85),smoothstep(.28,1.,night));
   vec3 dark=vec3(.021,.035,.043);
   vec3 pale=mix(vec3(.465,.559,.554),vec3(.247,.376,.424),night);
+  // 季节只改变底墨、树色与纸面冷暖，不给灯笼和伞面整体叠滤色。
+  if(season==1.){
+    pale*=vec3(.57,.948,.97);
+    rice*=vec3(.799,.954,1.);
+  }else if(season==2.){
+    pale*=vec3(1.146,.911,.757);
+    rice*=vec3(1.05,.952,.801);
+  }else if(season==3.){
+    pale*=vec3(.927,1.,1.211);
+    rice*=vec3(.933,1.,1.155);
+  }
   vec3 ink=mix(dark,pale,pow(smoothstep(.0,.56,v),.78));
   ink=mix(ink,rice,smoothstep(.405,.978,v));
   float accent=smoothstep(.095,.36,color.r-max(color.g,color.b)*.92)*smoothstep(.17,.61,color.r);
   float amber=smoothstep(.13,.43,color.r-color.b)*smoothstep(.45,.82,color.r);
   float gold=max(accent,amber);
   vec3 pigment=mix(ink,color,.215+.14*night);
+  if(season==1.)pigment=mix(pigment,color,.46*smoothstep(.018,.272,color.g-color.r));
+  if(season==2.)pigment=mix(pigment,color,.33*smoothstep(.07,.32,color.r-color.b));
   pigment=mix(pigment,color*vec3(1.,.99,.963),.61*smoothstep(76.,161.,dist));
   pigment=mix(pigment,color*vec3(1.15,1.04,.95),gold*.94);
   float stroke=max(edge*.55,border*.68)*smoothstep(.17,.72,noise+.085);
@@ -104,7 +117,7 @@ export function makeInkwash(renderer,state){
   const pixel=new T.Vector2(),size=new T.Vector2()
   const pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     vertexShader,fragmentShader,
-    uniforms:{art:{value:target.texture},depth:{value:target.depthTexture},grain:{value:fibres()},pixel:{value:pixel},night:state.night,paper:state.paper},
+    uniforms:{art:{value:target.texture},depth:{value:target.depthTexture},grain:{value:fibres()},pixel:{value:pixel},night:state.night,paper:state.paper,season:state.season},
     depthTest:false,depthWrite:false
   }))
   pass.frustumCulled=false

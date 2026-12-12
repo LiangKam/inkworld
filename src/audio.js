@@ -143,6 +143,27 @@ export class Sound {
     this._gate()
   }
 
+  // 从游戏总线分出录音支路，首尾淡入淡出；耳机音量与其他应用的声音均不影响导出。
+  filmAudio(seconds) {
+    const c = this.ctx
+    if (!this.enabled || !c?.createMediaStreamDestination) return null
+    const output = c.createMediaStreamDestination()
+    const track = output.stream.getAudioTracks()[0]
+    const fade = c.createGain()
+    const now = c.currentTime
+    fade.gain.setValueAtTime(0, now)
+    fade.gain.linearRampToValueAtTime(1, now + .09)
+    fade.gain.setValueAtTime(1, now + seconds - .36)
+    fade.gain.linearRampToValueAtTime(0, now + seconds - .04)
+    const master = this.master
+    master.connect(fade).connect(output)
+    return { track, close() {
+      master.disconnect(fade)
+      fade.disconnect()
+      track.stop()
+    } }
+  }
+
   seed(number) {
     const rng = noiseSequence(number)
     // 每幅字共享五声调式及收束句，笔迹种子决定问答顺序、装饰音、速度和主音。

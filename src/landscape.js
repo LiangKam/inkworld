@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { treeTime } from './landscape-trees.js'
+import { seasonIndex } from './seasons.js'
 export { makeTree } from './landscape-trees.js'
 
 const tau = Math.PI * 2
@@ -42,12 +43,16 @@ function washTexture(rand) {
 // 从视线向平面投影云纹，不用经纬度展开，昂首和回望时没有接缝。
 const common = `
 uniform sampler2D wash;
-uniform float hour, clock;
+uniform float hour, clock, season;
 varying vec3 world;
 const vec3 sun = vec3(-.57977, .41983, -.69972);
 vec3 mistTint(float facing){
-  return mix(mix(vec3(.917,.927,.881),vec3(.999,.947,.847),facing),
+  vec3 tint=mix(mix(vec3(.917,.927,.881),vec3(.999,.947,.847),facing),
              mix(vec3(.409,.574,.644),vec3(.637,.68,.648),facing),smoothstep(.26,1.,hour));
+  if(season==1.)tint*=vec3(.78,.942,1.);
+  if(season==2.)tint*=vec3(1.045,.931,.806);
+  if(season==3.)tint*=vec3(.93,.986,1.114);
+  return tint;
 }
 vec4 inkColor(vec3 display, float alpha) {
   return vec4(pow(max(display,vec3(.001)),vec3(2.2)),alpha);
@@ -78,11 +83,14 @@ void main(){
   vec3 cloud=mix(vec3(1.,.977,.918),vec3(.511,.641,.722),night);
   cloud-=vec3(.223,.185,.136)*smoothstep(.48,.74,n);
   col=mix(col,cloud,broken*.78);
+  if(season==1.)col=mix(col,mistTint(glow)*(.76+.226*n),.77);
+  if(season==2.)col*=mix(vec3(1.146,.895,.703),vec3(1.,.953,.928),up);
+  if(season==3.)col=mix(col,mistTint(glow)*(.93+.133*n),.52);
   col+=vec3(.054,.052,.048)*(clouds.b+fine.b-1.);
   // 晨雾间一轮淡朱，入夜后再显出高空的月盘。
   col+=vec3(.107,.071,.028)*pow(glow,8.)*(1.-night);
   vec3 dawn=vec3(.819,.299,.188)+vec3(.088,.127,.133)*clouds.g;
-  col=mix(col,dawn,(1.-night)*(1.-smoothstep(.036,.037,r))*(.89-.29*broken));
+  if(season!=1.)col=mix(col,dawn,(1.-night)*(1.-smoothstep(.036,.037,r))*(.89-.29*broken));
   vec3 moon=normalize(vec3(.25,.55,-.832));
   float m=length(d-moon);
   col+=vec3(.827,.904,1.)*night*(.43*exp(-m*13.)+(1.-smoothstep(.035,.037,m))*.78);
@@ -144,10 +152,17 @@ void main(){
   vec3 col=mix(paper,ink,clamp(pigment+night*.16,0.,1.));
   col+=vec3(.042,.012,-.042)*rock;
   col+=vec3(-.024,.038,.028)*smoothstep(.39,.8,y);
+  if(season==1.)col*=vec3(.676,1.16,1.13);
+  if(season==2.)col+=vec3(.235,.077,-.016)*smoothstep(.31,.64,grain.g+.086*stroke.r);
+  if(season==3.){
+    float snow=smoothstep(.61,.95,.69*y+.35*n.y+.27*split.g+.119*grain.b);
+    col=mix(col*vec3(.782,.877,1.069),paper*(.94+.064*grain.g),snow);
+  }
   if(crag.z>.5) col=ink*(.69+.47*stroke.g);
   float low=(1.-smoothstep(-7.,18.,world.y))*.35+.37*(1.-smoothstep(.1,.52,y));
   float air=1.-exp(-max(0.,distanceToEye-133.)*.00227);
   float haze=clamp(.015+.786*air+.78*low+.083*(grain.g-.5)+.068*sunStrength,0.,.94);
+  if(season==1.)haze=mix(haze,1.,.37);
   col=mix(col,paper,haze);
   gl_FragColor=inkColor(col,1.);
   #include <colorspace_fragment>
@@ -169,6 +184,9 @@ void main(){
   float opacity=smoothstep(.224,.586,cloud-.192*abs(curve))
     *(1.-smoothstep(1.05,1.91,abs(h)));
   vec3 col=mix(vec3(.999,.98,.928),vec3(.699,.797,.877),smoothstep(.26,1.,hour));
+  if(season==1.){col*=vec3(.78,.92,1.);opacity*=1.28;}
+  if(season==2.)col*=vec3(1.06,.928,.786);
+  if(season==3.)col*=vec3(.93,.971,1.072);
   float light=pow(max(0.,dot(ray,sun)),5.);
   col+=vec3(.11,.049,-.043)*light;
   col*=1.+.14*(tiny.g-.45)+.068*clamp(curve,-1.,1.);
@@ -291,7 +309,7 @@ export function makeLandscape() {
   const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296
   const root = new THREE.Group()
   root.name='青绿远山'
-  const uniforms={wash:{value:washTexture(rand)}, hour:{value:0}, clock:{value:0}}
+  const uniforms={wash:{value:washTexture(rand)}, hour:{value:0}, clock:{value:0},season:seasonIndex}
   const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(870,42,24),new THREE.ShaderMaterial({
     vertexShader:vertex,fragmentShader:sky,uniforms,side:THREE.BackSide,depthWrite:false
   }))

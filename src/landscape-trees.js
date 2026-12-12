@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {seasonIndex} from './seasons.js'
 
 const V = THREE.Vector3
 const tau = Math.PI * 2
@@ -11,6 +12,7 @@ export const treeTime = {value:0}
 // 不依赖相机或投影矩阵，因此水面反射里的树也跟着实景同向摆动。
 const windInputs = `
 uniform float treeTime;
+varying vec3 foliage;
 attribute vec4 wood;
 attribute vec3 spray;
 float breeze(float t,vec2 xz){
@@ -24,6 +26,7 @@ const windMotion = `
     treeModel=modelMatrix*instanceMatrix;
   #endif
   vec2 root=treeModel[3].xz;
+  foliage=vec3(abs(spray.y),spray.x,.5+.5*sin(dot(root,vec2(2.3,.93))+spray.z*.57));
   vec2 windDir=vec2(1.,.28);
   vec2 along=normalize(vec2(dot(treeModel[0].xz,windDir),dot(treeModel[2].xz,windDir)));
   vec2 across=vec2(-along.y,along.x);
@@ -327,7 +330,38 @@ export function makeTree(variant=0) {
   const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:paintSprays(kind),side:THREE.DoubleSide,alphaTest:.26})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.treeTime=treeTime
+    shader.uniforms.season=seasonIndex
+    shader.uniforms.species={value:kind}
     shader.vertexShader=windInputs+shader.vertexShader.replace('#include <begin_vertex>',windMotion)
+    // 用花簇明暗保留原来的笔锋。夏日转青绿，秋日枫叶与金柳错色，隆冬露枝留红梅。
+    shader.fragmentShader='uniform float season,species;\nvarying vec3 foliage;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        #include <map_fragment>
+        if(season>0.&&foliage.x>.001){
+          float n=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+          float gain=clamp(.076+sqrt(n)*.79,0.,1.);
+          float tone=clamp(gain*.62+.25*foliage.z+.18*foliage.y,0.,1.);
+          vec3 leaves=diffuseColor.rgb;
+          if(season==1.){
+            leaves=mix(vec3(.006,.042,.041),vec3(.215,.535,.149),tone*tone)*gain;
+            if(species==1.||species==4.)leaves*=vec3(.42,.88,1.29);
+            if(species==2.)leaves=diffuseColor.rgb*vec3(.68,1.14,1.05);
+          }else if(season==2.){
+            if(species!=2.){
+              leaves=mix(vec3(.23,.012,.006),vec3(.992,.225,.037),tone)*gain;
+              if(species==0.||species==3.)leaves=mix(vec3(.242,.056,.004),vec3(1.,.667,.081),tone)*gain;
+              if(species==4.)leaves*=vec3(1.,.35,.41);
+            }
+          }else if(species!=4.||foliage.z>.42){
+            float cover=clamp(tone+.25*foliage.y,0.,1.);
+            if(species==0.)cover*=.58;
+            if(species==1.&&foliage.z<.61&&n>.084)discard;
+            leaves=mix(vec3(.031,.058,.073),vec3(.947,.98,1.),smoothstep(.22,.89,cover))*gain;
+            if(species==2.)leaves+=.58*smoothstep(.56,.74,cover);
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb,leaves,smoothstep(.019,.082,n));
+        }
+      `)
     // 枝叶薄而透光，逆光处保留少许固有色。
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>

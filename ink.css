@@ -19,7 +19,12 @@ header{top:var(--top);transition:opacity .33s}
 header>*,.highTools>*,.bottom>*,#hero,#studio,#playbar,#skip,#joystick{pointer-events:auto}
 nav{display:flex;gap:clamp(14px,1.8vw,32px);align-items:center}
 nav button,nav a,.bottom button{min-width:32px;min-height:40px;font-weight:500}
-#lang{font:600 15px Georgia,serif;border-left:1px solid #14342d44;padding-left:clamp(17px,1.6vw,30px)}
+.language{display:flex;align-items:center;gap:6px;position:relative;font-size:13px;min-height:42px}
+#lang{appearance:none;position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font:16px "Segoe UI",sans-serif}
+.language:focus-within{outline:2px solid #c45638}
+#share{border-radius:4px;padding:0 16px;background:var(--stamp);color:#fff6df}
+#share:hover{color:white;background:#812b1f}
+#share svg{width:18px}
 .wordmark{font:600 21px var(--serif);letter-spacing:.14em;gap:13px}
 b{background:var(--stamp);color:#fff5db;border-radius:4px 2px 3px 2px;font:24px/1 var(--serif);letter-spacing:0;width:36px;height:39px;display:grid;place-items:center;border:2px solid var(--stamp);box-shadow:inset 0 0 0 1px #fff3cfaa;transform:rotate(-4deg)}
 #loading{z-index:6;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;letter-spacing:.22em;font:16px var(--serif);background:var(--paper);transition:opacity .4s;text-align:center}
@@ -33,9 +38,10 @@ b{background:var(--stamp);color:#fff5db;border-radius:4px 2px 3px 2px;font:24px/
 .eyebrow{display:flex;align-items:center;gap:14px;color:#9e3c26;font:600 12px/1.4 var(--serif);letter-spacing:.18em;text-transform:uppercase}
 .eyebrow em{display:block;height:1px;width:34px;background:currentColor}
 h1{margin:22px 0;font:normal clamp(56px,6.8vw,132px)/1.12 var(--serif);letter-spacing:.05em;color:#122b28}
-h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height:1;white-space:pre-line}
+h1:not(:lang(zh),:lang(ja),:lang(ko)){font-size:clamp(58px,6vw,119px);letter-spacing:-.054em;line-height:1;white-space:pre-line}
+h1:lang(ko){font-size:6.2vw}
 #hero p{margin:0;max-width:25em;line-height:1.9;color:#384841;font-size:clamp(15px,1.18vw,21px);text-wrap:pretty;white-space:pre-line}
-#hero p:lang(en){font:clamp(17px,1.34vw,24px)/1.54 var(--serif);max-width:22em}
+#hero p:not(:lang(zh),:lang(ja),:lang(ko)){font:clamp(17px,1.34vw,24px)/1.54 var(--serif);max-width:22em}
 #examples{display:flex;gap:12px;margin:clamp(24px,4.5vh,60px) 0 clamp(22px,3.8vh,55px)}
 #examples button{border:1px solid #63563750;width:clamp(50px,4vw,70px);aspect-ratio:1;border-radius:4px;background:#fff8e62b}
 #examples button[aria-pressed=true]{color:var(--stamp);border-color:currentColor;background:#fff9eb82;box-shadow:0 0 0 2px #f2e4c8,0 0 0 3px #a3321f80}
@@ -60,7 +66,11 @@ h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height
 .page:after{transform:rotate(90deg)}
 #placeholder{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;color:#847c6d;font:clamp(17px,1.65vw,26px) var(--serif)}
 #ink{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;z-index:2}
-#width{accent-color:var(--ink);width:25%;margin-right:auto}
+#width{accent-color:var(--ink);width:25%;min-width:48px;margin-right:auto}
+.editTools{display:flex;gap:2px;flex:none}
+.studioTools .editTools button{padding:0;width:35px;height:40px;border-radius:4px}
+#redo i{transform:scaleX(-1)}
+#eraser[aria-pressed=true]{background:var(--stamp);color:var(--paper)}
 .studioHint{font-size:13px;color:#5f5748;margin:12px 0 4px;text-align:center}
 [data-mode=draw] header,[data-mode=travel] header,.hiddenUI header,.hiddenUI #interface{opacity:0;visibility:hidden}
 [data-mode=play] header{color:#fffcee;text-shadow:0 2px 8px #022e26}
@@ -88,7 +98,7 @@ h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height
   .actions button{padding:0 13px}
   #hero{width:36%}
   #hero p{font-size:14px}
-  #hero p:lang(en){font-size:16px}
+  #hero p:not(:lang(zh),:lang(ja),:lang(ko)){font-size:16px}
   h1{font-size:7.2vw}
 }
 @media(max-aspect-ratio: 5/6){
@@ -96,9 +106,8 @@ h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height
   .paper{background:linear-gradient(0deg,#faf2deab,transparent 36%)}
   #hero{left:var(--side);width:90%;top:auto;transform:none;bottom:calc(var(--bot) + 54px);text-align:center}
   .eyebrow{display:none}
-  h1,h1:lang(en){font-size:clamp(34px,8.3vw,64px);letter-spacing:.06em;margin:0 0 9px;white-space:normal}
-  h1:lang(en){white-space:normal;letter-spacing:-.04em}
-  #hero p,#hero p:lang(en){font-size:14px;max-width:none;white-space:normal;line-height:1.45}
+  h1,h1:lang(ko),h1:not(:lang(zh),:lang(ja),:lang(ko)){font-size:clamp(34px,8.3vw,64px);margin:0 0 9px;white-space:normal}
+  #hero p,#hero p:not(:lang(zh),:lang(ja),:lang(ko)){font-size:14px;max-width:none;white-space:normal;line-height:1.45}
   #examples,.actions{justify-content:center}
   #examples{margin:18px 0}
   #examples button{width:43px}
@@ -106,12 +115,13 @@ h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height
   #orbitHint{display:none}
   .bottom{font-size:12px}
 }
+
 @media(max-width:650px),(max-height:560px){
   :root{--side:4.4%;--top:max(10px,env(safe-area-inset-top));--bot:max(9px,env(safe-area-inset-bottom))}
   .wordmark{font-size:15px;gap:8px}
   b{width:28px;height:30px;font-size:19px}
   nav,[data-mode=play] nav{gap:10px}
-  nav a span{display:none}
+  nav a span,#works span,#langCode{display:none}
   #lang{padding-left:9px}
   .highTools{top:calc(var(--top) + 48px)}
   .highTools button,.playActions button{font-size:13px;min-height:40px;padding:0 10px;gap:4px}
@@ -126,7 +136,7 @@ h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height
 }
 @media(max-width:420px){.playActions button{padding:0 8px}#lamp span{display:none}#examples{gap:9px}.actions button{padding:0 13px}}
 @media(max-height:580px) and (min-aspect-ratio:5/6){
-  h1,h1:lang(en){font-size:clamp(30px,9.1vh,50px);margin:8px 0}
+  h1,h1:lang(ko),h1:not(:lang(zh),:lang(ja),:lang(ko)){font-size:clamp(30px,9.1vh,50px);margin:8px 0}
   .eyebrow,#hero p{display:none}
   #hero{top:51%;width:44%}
   #examples{margin:15px 0}
@@ -139,4 +149,135 @@ h1:lang(en){font-size:clamp(60px,6.2vw,119px);letter-spacing:-.064em;line-height
   #width{width:55%}
   #joystick{bottom:30px}
   .bottom{font-size:12px}
+}
+
+/* 画卷工具沿用主画面的宣纸、印泥和黛色。导出时只捕获世界画布。 */
+#credit{font:600 19px/1.5 var(--serif);color:var(--stamp);margin-bottom:12px;overflow-wrap:anywhere}
+#credit:not([hidden]) + p{display:none}
+.minor{font-weight:500;color:var(--stamp);padding:9px 0;border-bottom:1px solid #a3321f55}
+#continueInk{margin-top:10px}
+#seasonQuick{width:auto;padding:0 13px;gap:6px}
+#seasonQuick i{color:#ffd293}
+#edition{width:min(452px,94vw);max-height:92dvh;overscroll-behavior:contain;padding:22px 28px 25px;background:linear-gradient(123deg,#fff9eb,#f4ead5);color:var(--ink);border:1px solid #ecddba;border-radius:6px;box-shadow:0 19px 85px #141e1a66}
+#edition::backdrop{background:#0a211e66;backdrop-filter:blur(3px)}
+.editionTop,.lineActions,.preferences,.preferences label{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.editionTop{padding-bottom:15px;border-bottom:1px solid #99715140;margin-bottom:21px}
+.editionTop button{width:34px;height:34px}
+#editionTitle{font:normal 27px/1.2 var(--serif);margin:0 auto 0 0}
+.byline{display:flex;gap:17px;align-items:center}
+.byline>div{flex:1;min-width:0}
+.byline input,#linkText{display:block;color:var(--ink);background:transparent;border:0;border-bottom:1px solid #764e343d;width:100%;line-height:1.4;padding:9px 0;user-select:text;font-family:inherit;font-size:16px;border-radius:0}
+#workName{font:21px var(--serif)}
+#imprint,.workRow canvas{flex:none;width:84px;height:84px;border:1px solid #8755323b;box-shadow:0 0 0 3px #fffbf0,inset 0 0 18px #e6cba638;background:#fff9ea}
+#seasons,#formats{display:flex;gap:6px;margin:20px 0}
+#seasons button,#formats button{flex:1;min-height:40px;min-width:0;border:1px solid #63563740;border-radius:4px;font-size:14px;overflow-wrap:anywhere}
+#seasons button{gap:6px}
+#seasons button:before{content:"";width:8px;height:8px;background:#cc7466;border-radius:50%;flex:none}
+#seasons button:nth-child(2):before{background:#4d8060}
+#seasons button:nth-child(3):before{background:#cd8531}
+#seasons button:nth-child(4):before{background:#789aae}
+#edition [aria-pressed=true]{border-color:var(--stamp);color:var(--stamp);background:#a3321f09}
+.editionGrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#edition .primary,#edition .secondary{min-height:46px;white-space:normal;letter-spacing:normal;font-size:14px;line-height:1.25;padding:6px 10px;width:100%}
+#edition .primary i,#edition .secondary i,#edition svg{width:19px;height:19px}
+.lineActions{border-bottom:1px solid #99715136;padding:18px 0 14px;font-size:14px}
+#edition p,#feedback{line-height:1.6;color:#635c4f;font-size:13px;margin:14px 0 0}
+#feedback:not(:empty){display:block;color:var(--stamp)}
+#shelf{margin-bottom:16px}
+.workRow{display:flex;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #99715136}
+.workRow canvas{width:54px;height:54px}
+.workRow button:first-child{flex:1;min-width:0;justify-content:flex-start;gap:12px;text-align:left}
+.workRow span{min-width:0;overflow-wrap:anywhere}
+.workRow small{display:block;font-size:12px;color:#766450}
+.workRow button:not(:first-child){min-height:40px;min-width:33px}
+.preferences{gap:15px;flex-wrap:wrap;margin:0 0 22px}
+.preferences select{border:1px solid #9d774e55;border-radius:3px;background:#fff9ea;padding:6px;color:inherit;font:inherit}
+#music{accent-color:var(--stamp);width:18px;height:18px}
+#formats button{flex-direction:column;min-height:90px}
+#formats i{border:1.5px solid currentColor;width:36px;height:21px;border-radius:2px}
+#formats button:nth-child(2) i{width:19px;height:31px}
+#formats button:nth-child(3) i{width:25px;height:25px}
+#result{width:100%;display:block;max-height:50dvh;margin-bottom:16px;background:#0d1d1c}
+.native,#again{margin-top:9px}
+body[data-mode=film]{background:#101d1c}
+[data-mode=film] #world{object-fit:contain;cursor:default}
+[data-mode=film] header,[data-mode=film] #interface{display:none}
+#recording{position:fixed;bottom:var(--bot);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:6px 15px;white-space:nowrap;background:#122726e8;color:var(--paper);border-radius:5px;font-variant-numeric:tabular-nums}
+#recording time:before{display:inline-block;content:"";width:9px;height:9px;border-radius:50%;background:#ff7353;margin-right:8px}
+#recording button{min-height:38px}
+#recording button:hover{color:#ffbc84}
+#credit{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:980px){
+  nav a span,#works span{display:none}
+  #instructions{white-space:normal;width:80vw;max-width:730px}
+  #playbar{width:max-content;max-width:96vw}
+  .playActions{justify-content:center;width:max-content;margin:auto}
+  .playActions button{padding:0 10px}
+  .actions button{white-space:normal;line-height:1.2;padding:0 9px}
+  .actions{gap:6px}
+}
+@media(max-width:650px),(max-height:560px){
+  #lang{padding:0}
+  #share{padding:0 11px;gap:5px;font-size:14px}
+  nav,.language,[data-mode=play] nav{gap:8px}
+  .language{min-width:32px;justify-content:center}
+  #seasonQuick{padding:0 9px}
+  #seasonQuick i{display:none}
+  #credit{font-size:16px}
+  .actions{flex-wrap:wrap}
+  .actions button{padding:0 11px;letter-spacing:normal}
+  #edition{padding:16px 18px 19px}
+  #editionTitle{font-size:23px}
+  .editionTop{margin-bottom:14px;padding-bottom:10px}
+  .lineActions{gap:15px;font-size:13px}
+  #edition .primary,#edition .secondary{font-size:13px;padding:5px;gap:5px}
+  #seasons{gap:4px;margin:15px 0}
+  #seasons button{font-size:13px;gap:3px}
+  #seasons button:before{width:6px;height:6px}
+  #continueInk{margin-top:5px;padding:6px}
+  #lamp span{display:none}
+  #studio{overflow:auto}
+  .studioTools #build{white-space:normal;line-height:1.2}
+}
+@media(max-width:560px){
+  .wordmark{font-size:0;gap:0}
+  .wordmark b{width:31px;height:34px}
+  .playActions button{padding:0 8px}
+  .playActions{max-width:96vw}
+  #playbar #trip,#playbar #step{white-space:normal;line-height:1.1}
+}
+@media(max-width:390px){
+  #share i,#seasons button:before,.actions button i{display:none}
+  nav,[data-mode=play] nav{gap:5px}
+  #share{font-size:13px;padding:0 8px}
+  #hero .actions{flex-wrap:nowrap}
+  .highTools{gap:4px}
+  .highTools button{font-size:12px;white-space:normal;line-height:1.1}
+  #night,#camera{flex:none;width:36px}
+  #return{padding:0 6px}
+  #imprint{width:62px;height:62px}
+  #seasons button{font-size:12px}
+  .studioTools .editTools button{width:31px}
+  #build i{display:none}
+  .studioTools #build{padding:4px 7px}
+}
+@media(max-width:355px){
+  #share span{display:none}
+  #share i{display:block}
+  #seasons{display:grid;grid-template-columns:1fr 1fr}
+  #hero .actions button{padding:0 8px}
+}
+@media(max-height:680px){
+  #examples{margin:12px 0}
+  .actions button{min-height:39px}
+  #hero p:not(:lang(zh),:lang(ja),:lang(ko)){font-size:14px}
+}
+@media(max-height:580px) and (min-aspect-ratio:5/6){
+  .actions button i,#continueInk i{display:none}
+  #credit{font-size:14px;margin:6px 0;-webkit-line-clamp:1}
+  #hero{width:46%}
+  #hero .actions{flex-wrap:nowrap}
+  #hero .actions button{padding:0 7px;font-size:13px}
+  #continueInk{padding:2px 0}
+  #joystick{bottom:70px}
 }

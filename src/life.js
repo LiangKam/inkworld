@@ -188,6 +188,7 @@ function blossom(town,root){
   const flowers=new T.Mesh(base,mat)
   flowers.frustumCulled=false
   root.add(flowers)
+  return flowers
 }
 
 // 远处掠过的燕群。翅尖折弯幅度大于翼根，拍翼间留出滑翔时间。
@@ -224,11 +225,12 @@ function swallows(town,root){
 export function makeLife(town){
   const root=new T.Group()
   town.root.add(root)
-  blossom(town,root)
+  const flowers=blossom(town,root)
   swallows(town,root)
   const crowd=townsfolk(town,root)
   return {blocks:crowd.blocks,update(dt,time,camera){
     root.visible=town.uniforms.paper.value<.8
+    if(flowers)flowers.visible=town.uniforms.season.value===0
     if(root.visible)crowd.update(dt,time,camera)
   },dispose(){
     root.traverse(m=>{

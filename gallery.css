@@ -17,8 +17,12 @@ nav {gap:26px;font-size:14px}
 button,a {color:inherit;font:inherit;text-decoration:none;cursor:pointer;transition:color .2s,background .2s,border-color .2s}
 button {background:none;border:0;padding:0}
 button:focus-visible,a:focus-visible {outline:2px solid var(--red); outline-offset:4px}
-nav a,nav button {padding:9px 0}
-a:hover,#lang:hover {color:var(--red)}
+nav a {padding:9px 0;white-space:nowrap}
+.language {position:relative;display:flex;align-items:center;gap:5px;min-height:42px}
+.language svg {width:19px;height:19px}
+.language:focus-within {outline:2px solid var(--red);outline-offset:2px}
+#lang {cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0;font:16px system-ui,sans-serif}
+a:hover,.language:hover {color:var(--red)}
 main {display:grid;grid-template-columns:minmax(0,2.95fr) minmax(245px,1fr);gap:clamp(18px,3vh,38px) 3.9%}
 #expand {display:block;position:relative;cursor:zoom-in;align-self:center;overflow:hidden;background:#efe7da}
 img {display:block;max-width:100%;height:auto}
@@ -49,7 +53,7 @@ p:lang(zh) {line-height:1.94;letter-spacing:.042em}
 #chapters button[aria-current=true],#chapters button:hover {border-top-color:var(--red);color:var(--red)}
 #chapters button[aria-current=true] {box-shadow:inset 0 1px var(--red)}
 #chapters img {width:100%;aspect-ratio:1672/941;object-fit:cover}
-#chapters span {font:clamp(16px,1.3vw,22px) var(--serif)}
+#chapters span {font:clamp(16px,1.3vw,22px) var(--serif);overflow-wrap:anywhere}
 #chapters small {display:block;font:11px/1.8 system-ui,sans-serif;letter-spacing:.14em}
 footer {padding:16px 0 25px;border-top:1px solid var(--line);font-size:12px;color:#606760}
 dialog {width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:none;padding:0;background:#091613}
@@ -68,6 +72,9 @@ body:has(dialog[open]) {overflow:hidden}
   h1 {margin:7px 0 10px;font-size:40px}
   header {padding:24px 0}
 }
+@media(max-width:740px) {
+  .han {display:none}
+}
 @media(max-width:600px) {
   .signature {gap:9px}
   strong {font-size:16px;letter-spacing:.095em}
@@ -83,4 +90,11 @@ body:has(dialog[open]) {overflow:hidden}
   #subtitle:lang(zh) {font-size:16px}
   h1 {font-size:34px}
   footer {font-size:11px;gap:16px}
+}
+@media(max-width:425px) {
+  .signature strong {font-size:13px}
+  nav {gap:10px}
+}
+@media(max-width:365px) {
+  .signature strong {display:none}
 }

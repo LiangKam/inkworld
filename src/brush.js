@@ -1,11 +1,26 @@
-import {seedRandom,clamp} from './map.js'
+import {seedRandom,clamp,encode,decode} from './map.js'
 
 // 笔锋由中心湿墨、洇边、分岔的干刷和延迟渗入纸纤维的墨点组成。
 export function brush(sound,notify){
   const ink=document.querySelector('#ink'),ctx=ink.getContext('2d')
   const undo=document.querySelector('#undo'),clear=document.querySelector('#clear')
   const build=document.querySelector('#build'),width=document.querySelector('#width')
+  const redo=document.querySelector('#redo'),eraser=document.querySelector('#eraser')
+  const past=[],future=[]
+  function eraseMode(on){
+    eraser.setAttribute('aria-pressed',String(on))
+    ink.style.cursor=on?'pointer':'crosshair'
+    width.disabled=on
+  }
   let paths=[],current,id,wet=[],startTime=0,frame
+  // 只恢复尚未生成的草稿。重画、撤销和接续别人作品都在独立的笔迹副本上操作。
+  const draftKey='inkworld.draft.v1'
+  function persist(){
+    try{
+      if(paths.length)localStorage.setItem(draftKey,encode(paths))
+      else localStorage.removeItem(draftKey)
+    }catch{} // 无痕模式下仍可创作和导出。
+  }
   function stamp(a,b,n,bleed){
     const r=seedRandom(n*1317+47)
     const x=a[0]*10,z=a[1]*10,X=b[0]*10,Z=b[1]*10
@@ -38,7 +53,11 @@ export function brush(sound,notify){
     frame=wet.length?requestAnimationFrame(tick):0
   }
   function refresh(){
-    build.disabled=undo.disabled=clear.disabled=!paths.length
+    build.disabled=clear.disabled=!paths.length||!!current
+    undo.disabled=!past.length||!!current
+    redo.disabled=!future.length||!!current
+    eraser.disabled=!paths.length||!!current
+    if(!paths.length)eraseMode(false)
     document.querySelector('#placeholder').hidden=paths.length>0
   }
   function redraw(){
@@ -50,6 +69,29 @@ export function brush(sound,notify){
   const point=e=>{
     const b=ink.getBoundingClientRect()
     return [clamp((e.clientX-b.x)/b.width)*100,clamp((e.clientY-b.top)/b.height)*100]
+  }
+  // 只保存差量，撤销擦除时把原笔迹放回原来的笔顺，航道布局不会变。
+  function remember(at,before,after){
+    past.push({at,before,after})
+    if(past.length>100)past.shift()
+    future.length=0
+    persist()
+  }
+  function erase(x,y){
+    let closest=Infinity,index=-1
+    for(let j=paths.length-1;j>=0;j--){
+      const line=paths[j]
+      for(let i=0;i<line.length;i++){
+        const [u,v,pressure]=line[i],[a,b]=line[i-1]||line[i]
+        const dx=u-a,dy=v-b
+        const f=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1))
+        const distance=Math.hypot(x-a-f*dx,y-b-f*dy)-(.6+pressure*1.25)
+        if(distance<closest){closest=distance;index=j}
+      }
+    }
+    if(index<0||closest>Math.min(3,700/ink.clientWidth))return
+    remember(index,paths.splice(index,1),[])
+    redraw()
   }
   function add(e){
     const q=point(e),last=current.at(-1)
@@ -63,6 +105,7 @@ export function brush(sound,notify){
   }
   ink.onpointerdown=e=>{
     if(current||e.button!==0)return
+    if(eraser.getAttribute('aria-pressed')==='true')return erase(...point(e))
     if(paths.length>=48||paths.flat().length>=2800){notify('limit');return}
     ink.setPointerCapture(e.pointerId)
     id=e.pointerId
@@ -81,11 +124,34 @@ export function brush(sound,notify){
     if(current.length>6&&performance.now()-startTime>90){
       for(let i=0;i<3;i++) current[current.length-i-1][2]*=.32+.22*i
     }
+    remember(paths.length-1,[],[current])
     current=null
     refresh()
   }
-  undo.onclick=()=>{paths.pop();redraw()}
-  clear.onclick=()=>{paths=[];redraw()}
+  function replay(back){
+    if(current)return
+    const change=(back?past:future).pop()
+    if(!change)return
+    const {at,before,after}=change
+    paths.splice(at,(back?after:before).length,...(back?before:after))
+    ;(back?future:past).push(change)
+    persist();redraw()
+  }
+  eraser.onclick=()=>eraseMode(eraser.getAttribute('aria-pressed')!=='true')
+  undo.onclick=()=>replay(true)
+  redo.onclick=()=>replay(false)
+  clear.onclick=()=>{if(!current){remember(0,paths.splice(0),[]);redraw()}}
+  const read=()=>paths.map(line=>line.map(p=>p.slice()))
+  read.load=lines=>{
+    current=null
+    eraseMode(false)
+    past.length=future.length=0
+    paths=lines.map(line=>line.map(([x,z,p=1])=>[x,z,p]))
+    paths.forEach((line,at)=>past.push({at,before:[],after:[line]}))
+    persist()
+    redraw()
+  }
+  try{const draft=decode(localStorage.getItem(draftKey));if(draft)read.load(draft)}catch{}
   refresh()
-  return ()=>paths.map(line=>line.map(p=>p.slice()))
+  return read
 }

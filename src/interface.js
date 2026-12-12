@@ -1,32 +1,25 @@
+import {browserLocale,game,languages} from './locales.js'
+import {creator} from './locales-creator.js'
+
 export const $=id=>document.getElementById(id)
-const words={
-  preface:['江南 · 第一卷','Jiangnan · Volume I'],
-  title:['字里山河','Rivers in\nInk'],
-  subtitle:['写下一个字，让墨迹长成水乡。\n乘一叶乌篷，走进自己的笔画。','Draw a word. Watch a river town rise from the ink, then sail through it.'],
-  write:['提笔造境','Draw a world'],enter:['入城漫游','Explore'],
-  gallery:['概念画册','Artbook'],copy:['复制这座城的链接','Copy a link to this town'],copied:['已复制，打开链接就能重游这一笔','Town link copied'],
-  sound:['音乐开关','Toggle music'],orbit:['拖动环看 · 滚轮缩放','Drag to orbit · Scroll to zoom'],
-  top:['俯瞰原字','View from above'],tilt:['立体视角','Tilt the view'],draw:['提笔造境','Draw in ink'],
-  clear:['清空','Clear'],undo:['撤销上一笔','Undo stroke'],cancel:['返回','Back'],
-  empty:['在此落笔','Draw here'],build:['墨化山河','Bring to life'],
-  studioHint:['拖动滑杆改变笔触粗细，可写字，也可随手画。','Adjust the brush width with the slider. Write or sketch anything.'],
-  return:['回望全城','Overview'],night:['切换晨昏','Change the light'],camera:['保存画面','Save view'],
-  switch:['换一笔','Next stroke'],lamp:['放天灯','Lantern'],skip:['跳过运镜','Skip'],
-  walk:['上岸','Go ashore'],boat:['乘船','Board'],trip:['顺流','Cruise'],stop:['停船','Stop'],
-  limit:['笔迹太密了，试试少写几笔','Try a shorter drawing'],
-  water:['水','Water'],mountain:['山','Mountain'],heart:['心','Heart'],stream:['游丝','Ribbon'],custom:['我的笔迹','My drawing'],
-  walking:['WASD 行走　Shift 跑　拖动环顾　E 乘船　H 隐藏界面','WASD Walk   ·   Shift Run   ·   Drag to look   ·   E Board   ·   H Hide UI'],
-  sailing:['W / S 划船　拖动环顾　空格 顺流　E 上岸　H 隐藏界面','W / S Row   ·   Drag to look   ·   Space Cruise   ·   E Go ashore   ·   H Hide UI'],
-  noGPU:['需要支持 WebGL 2 的浏览器，请开启硬件加速后重试。','WebGL 2 is required. Enable graphics acceleration and reload.'],
-  loading:['正在铺开画卷…','Unfolding the paper…'],
-  lit:['一盏灯，寄向远山','A wish for the distant hills'],
-  short:['这里无法上岸，请换个位置','No landing here. Try another spot.'],
-  hidden:['按 H 恢复界面','Press H to show the controls'],
-  failed:['生成遇到问题，请刷新后重试','Unable to build the town. Reload to retry.']
+const picker=$('lang')
+const automatic=new Option('', 'auto')
+picker.add(automatic)
+for(const [code,name] of Object.entries(languages)){
+  const option=new Option(name,code)
+  option.lang=code
+  picker.add(option)
 }
-let en=!navigator.language.toLowerCase().startsWith('zh')
-try{if(localStorage.inkLocale)en=localStorage.inkLocale==='en'}catch{}
-export const t=k=>words[k][+en]
+try{
+  const saved=localStorage.getItem('inkLocale')
+  // 兼容旧版中英文切换保存的 zh 值。
+  if(saved==='zh')picker.value='zh-Hans'
+  else if(Object.hasOwn(languages,saved))picker.value=saved
+}catch{}
+
+let active
+export const locale=()=>active
+export const t=k=>game[active]?.[k]??creator[active]?.[k]??game.en[k]??creator.en[k]??k
 const icons={
   image:'M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16 M15 8a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   link:'M9 15L15 9M10 7L13 4A5 5 0 0 1 20 11L17 14M14 17L11 20A5 5 0 0 1 4 13L7 10',
@@ -62,18 +55,36 @@ for(const k of ['water','mountain','heart','stream','custom']){
 }
 const label=(node,value)=>{node.title=value;node.setAttribute('aria-label',value)}
 export function translate(){
-  document.documentElement.lang=en?'en':'zh-Hans'
+  const detected=browserLocale([...(navigator.languages||[]),navigator.language])
+  active=picker.value==='auto'?detected:picker.value
+  automatic.textContent=t('auto')+' · '+languages[detected]
+  $('langCode').textContent=active==='zh-Hans'?'简':active==='zh-Hant'?'繁':active.toUpperCase()
+  document.documentElement.lang=active
+  document.title='INKWORLD · '+t('title').replaceAll('\n',' ')
   for(const n of document.querySelectorAll('[data-i]'))n.textContent=t(n.dataset.i)
   for(const n of document.querySelectorAll('[data-tip]'))label(n,t(n.dataset.tip))
+  for(const n of document.querySelectorAll('[data-label]'))n.setAttribute('aria-label',t(n.dataset.label))
+  for(const n of document.querySelectorAll('[data-placeholder]'))n.placeholder=t(n.dataset.placeholder)
+  const seconds=new Intl.NumberFormat(active,{style:'unit',unit:'second',unitDisplay:'short'})
+  for(const n of $('duration').options)n.textContent=seconds.format(Number(n.value))
+  label($('width'),t('brushWidth'))
+  $('world').setAttribute('aria-label',t('world'))
+  $('ink').setAttribute('aria-label',t('empty'))
+  $('loading').querySelector('a').textContent=t('gallery')
   $('waiting').textContent=t('loading')
   $('title').textContent=t('title')
-  $('lang').textContent=en?'中文':'EN'
 }
 export function changeLang(){
-  en=!en
-  try{localStorage.inkLocale=en?'en':'zh'}catch{}
+  try{
+    if(picker.value==='auto')localStorage.removeItem('inkLocale')
+    else localStorage.setItem('inkLocale',picker.value)
+  }catch{}
   translate()
 }
+// 只有跟随浏览器时才响应系统语言调整，不覆盖玩家手动选择。
+window.addEventListener('languagechange',()=>{
+  if(picker.value==='auto')picker.dispatchEvent(new Event('change'))
+})
 let timer
 export function notify(key){
   $('notice').textContent=t(key)
