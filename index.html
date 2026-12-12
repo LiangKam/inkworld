@@ -1,44 +1,79 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-Hans">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f4ed">
-  <title>INKWORLD · 字里山河 — 水</title>
-  <meta name="description" content="Four concept illustrations follow a red umbrella into a town shaped like the Chinese character for water.">
-  <link rel="stylesheet" href="./gallery.css">
-  <script src="./gallery.js" defer></script>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#eee2cb">
+  <title>INKWORLD · 字里山河</title>
+  <meta name="description" content="Write on paper, sail through the strokes of your own river town and explore its streets in 3D.">
+  <link rel="stylesheet" href="./ink.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a3321f'/%3E%3Ctext x='16' y='24' font-size='24' text-anchor='middle' fill='%23fff5db'%3E水%3C/text%3E%3C/svg%3E">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+  <script type="module" src="./src/main.js"></script>
 </head>
-<body>
+<body data-mode="map">
+  <canvas id="world" aria-label="3D river town"></canvas>
+  <div class="paper"></div>
   <header>
-    <div class="signature"><span class="seal" lang="zh">水</span><strong>INKWORLD</strong><span class="han" lang="zh">字里山河</span></div>
-    <nav><button id="lang" type="button">中文</button><a href="https://github.com/LiangKam/inkworld">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <a class="wordmark" href="./"><b>水</b> INKWORLD</a>
+    <nav>
+      <a href="./gallery.html" target="_blank" rel="noopener" data-tip="gallery"><i data-icon="image"></i><span data-i="gallery"></span></a>
+      <button id="copy" data-tip="copy"><i data-icon="link"></i></button>
+      <button id="sound" data-tip="sound"><i data-icon="mute"></i></button>
+      <button id="lang">EN</button>
+    </nav>
   </header>
-  <main>
-    <button id="expand" type="button" aria-label="Enlarge artwork">
-      <img id="scene" width="1672" height="941" src="art/01-first-stroke.png" fetchpriority="high" alt="A brush draws a river on paper. A boat with a red umbrella follows it.">
-      <span class="zoom" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></span>
-    </button>
-    <article>
-      <div class="label"><span id="volume"></span><i></i><span id="counter"></span></div>
-      <section aria-live="polite" aria-atomic="true">
-        <div id="subtitle"></div>
-        <h1 id="title">First Stroke</h1>
-        <p id="caption"></p>
-      </section>
-      <div class="controls">
-        <button type="button" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></svg></button>
-        <button type="button" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
-        <a id="original" download><span></span><svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a>
+  <div id="loading"><b>水</b><span id="waiting">INKWORLD</span><a href="./gallery.html" hidden>概念画册 · Art gallery</a></div>
+  <div id="interface">
+    <main id="hero">
+      <div class="eyebrow"><em></em><span data-i="preface"></span></div>
+      <h1 id="title">字里山河</h1>
+      <p data-i="subtitle"></p>
+      <div id="examples"></div>
+      <div class="actions">
+        <button class="primary" id="write"><i data-icon="brush"></i><span data-i="write"></span></button>
+        <button class="secondary" id="enter"><i data-icon="boat"></i><span data-i="enter"></span></button>
       </div>
-    </article>
-    <div id="chapters" role="group"></div>
-  </main>
-  <footer><span id="credit"></span><span>LiangKam</span></footer>
-  <dialog aria-label="Artwork">
-    <img id="large" alt="">
-    <button id="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
-  </dialog>
-  <noscript><a href="./art/02-unfolding.png">02 · 生城</a> · <a href="./art/03-lantern-hour.png">03 · 入城</a> · <a href="./art/04-water.png">04 · 回望</a></noscript>
+    </main>
+    <div class="bottom" id="mapBar">
+      <a href="https://github.com/LiangKam/inkworld" target="_blank" rel="noopener">GitHub <i data-icon="out"></i></a>
+      <div id="orbitHint"><i data-icon="move"></i><span data-i="orbit"></span></div>
+      <button id="overhead" data-tip="top"><i data-icon="compass"></i><span data-i="top"></span></button>
+    </div>
+    <div id="studio">
+      <div class="sheet">
+        <div class="studioHead"><button id="cancel" data-tip="cancel"><i data-icon="back"></i></button><strong data-i="draw"></strong><button id="clear" data-tip="clear"><i data-icon="bin"></i></button></div>
+        <div class="page">
+          <div id="placeholder" data-i="empty"></div>
+          <canvas id="ink" width="1000" height="1000"></canvas>
+        </div>
+        <div class="studioTools">
+          <button id="undo" data-tip="undo"><i data-icon="undo"></i></button>
+          <input type="range" id="width" min="55" max="132" value="96" aria-label="Brush width">
+          <button class="primary" id="build" disabled><span data-i="build"></span><i data-icon="right"></i></button>
+        </div>
+        <div class="studioHint" data-i="studioHint"></div>
+      </div>
+    </div>
+    <div id="voyage">
+      <div class="highTools">
+        <button id="return"><i data-icon="back"></i><span data-i="return"></span></button>
+        <button id="night" data-tip="night"><i data-icon="moon"></i></button>
+        <button id="camera" data-tip="camera"><i data-icon="camera"></i></button>
+      </div>
+      <div id="joystick"><i></i></div>
+      <div id="playbar">
+        <div id="instructions"></div>
+        <div class="playActions">
+          <button id="trip"><i data-icon="play"></i><span></span></button>
+          <button id="switch" data-tip="switch"><i data-icon="path"></i><span data-i="switch"></span></button>
+          <button id="lamp" data-tip="lamp"><i data-icon="lamp"></i><span data-i="lamp"></span></button>
+          <button id="step" class="primary"><i data-icon="walk"></i><span></span></button>
+        </div>
+      </div>
+    </div>
+    <button id="skip" data-i="skip"></button>
+    <output id="notice" aria-live="polite"></output>
+  </div>
 </body>
 </html>

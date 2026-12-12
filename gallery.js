@@ -77,6 +77,7 @@ function translate() {
   document.documentElement.lang = locale === 'zh' ? 'zh-Hans' : 'en'
   const [language, volume, file, credit, ...labels] = copy[locale]
   $('lang').textContent = language
+  $('game').textContent = locale === 'zh' ? '游玩' : 'Play'
   $('volume').textContent = volume
   $('original').firstElementChild.textContent = file
   $('credit').textContent = credit
