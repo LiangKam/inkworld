@@ -26,6 +26,8 @@ const moon=new T.Color(0xa9caff),blue=new T.Color(0x719acf),mist=new T.Color(0x4
 let renderer,render,town,landscape,key,custom,night=false,top=false,mode='map',flight,fade=0
 let pitch=.112,zoom=1,distance=7.8,drag,hold=0,time=0,last=0,ready=false
 let mutedByUser=false,seasons,record,restoreMusic=false,previousWork
+const departureDelay=2.4
+let waiting=0
 let info={title:'',artist:''},received=false
 const current=()=>({...info,ink:baseInk(key,custom),season:state.season.value,night})
 function syncLink(){
@@ -114,26 +116,37 @@ function remix(item){
 }
 function travel(go){
   beginSound()
+  town.speed=0
   modeTo('travel')
   flight={go,elapsed:0,duration:go?3.8:2.7}
   if(go&&state.progress.value>1)sound.note('city')
+}
+// 只在可操作的游戏帧里倒数，分享、录片或切走页面时保留剩余停靠时间。
+function waitAtPier(seconds=0){
+  waiting=seconds
+  $('trip').style.setProperty('--wait',seconds/departureDelay)
 }
 function finish(){
   state.progress.value=1.23
   renderer.shadowMap.needsUpdate=true
   fade=flight.go?1:0
+  waitAtPier(flight.go&&town.onBoat&&town.driving?departureDelay:0)
   modeTo(flight.go?'play':'map')
   flight=null
 }
 function transfer(){
   beginSound()
+  waitAtPier()
   if(!town.transfer())notify('short')
-  else {sound.note(town.onBoat?'paddle':'step');pitch=town.onBoat?.112:.16;refresh()}
+  else {sound.note(town.onBoat?'paddle':'step');pitch=town.onBoat?.112:.16}
+  refresh()
 }
 function trip(){
   if(!town.onBoat)return
   beginSound()
+  waitAtPier()
   town.driving=!town.driving
+  if(!town.driving)town.speed=0
   refresh()
 }
 $('lang').onchange=()=>{changeLang();refresh();$('lang').blur()}
@@ -325,8 +338,10 @@ window.addEventListener('keydown',e=>{
 function move(dt){
   const held=(k,a)=>Number(keys.has('Key'+k)||keys.has('Arrow'+a))
   const old=town.driving
+  const z=held('W','Up')-held('S','Down')+stick.z
+  if(waiting>0)waitAtPier(z?0:Math.max(0,waiting-dt))
   hold-=dt
-  town.advance(dt,time,{x:held('D','Right')-held('A','Left')+stick.x,z:held('W','Up')-held('S','Down')+stick.z,
+  town.advance(dt,time,{x:held('D','Right')-held('A','Left')+stick.x,z,waiting:waiting>0,
     fast:keys.has('ShiftLeft')||keys.has('ShiftRight'),drag:!!drag||hold>0},sound)
   if(old!==town.driving)refresh()
 }
@@ -395,7 +410,7 @@ function frame(now){
     fade=flight.go?f:1-f
     if(flight.elapsed>=flight.duration)finish()
   }
-  if(mode==='play'&&!$('edition').open)move(dt)
+  if(mode==='play'&&!$('edition').open&&!document.hidden&&document.hasFocus())move(dt)
   view(dt)
   const paper=state.paper.value=1-smooth(.085,.65,fade)
   const n=state.night.value=mix(state.night.value,(night?.96:.24)*(1-paper),1-Math.exp(-dt*2.1))

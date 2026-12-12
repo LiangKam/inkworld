@@ -108,7 +108,8 @@ export class Town {
     this.line=map.main
     this.s=map.start
     this.dir=1
-    this.driving=false
+    // 每幅新画默认顺流，手动划桨、暂停或上岸后由玩家决定何时继续。
+    this.driving=true
     this.speed=0
     this.onBoat=true
     this.positionBoat(0)
@@ -314,7 +315,7 @@ export class Town {
     if(this.onBoat){
       if(z)this.driving=false
       this.yaw-=x*dt*1.7
-      const power=this.driving?1:z,sign=power<0?-this.dir:this.dir
+      const power=this.driving&&!input.waiting?1:z,sign=power<0?-this.dir:this.dir
       const end=sign>0?this.line.len-this.s:this.s
       const bend=this.map.course(this.line,this.s+sign*1.58).bend
       const braking=this.line.closed?1:mix(.20,1,smooth(0,4,end))
@@ -329,7 +330,7 @@ export class Town {
         this.speed=0
       }
       this.positionBoat(time,dt)
-      if((this.driving||Math.abs(z)>.1)&&!x&&!input.drag){
+      if(Math.abs(power)>.1&&!x&&!input.drag){
         const angle=arc(this.barge.rotation.y-this.yaw)
         this.yaw+=clamp(angle*(1-Math.exp(-dt*2.65)),-dt*1.14,dt*1.14)
       }

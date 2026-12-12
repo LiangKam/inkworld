@@ -8,7 +8,7 @@ Try [山 at water level](https://liangkam.github.io/inkworld/#mountain). Enter t
 
 ### First visit
 
-- Choose **Explore** to start with 水, the Chinese character for water. Select **Cruise** to drift down the canal. **Next stroke** switches waterways when the drawing has several strokes.
+- Choose **Explore** to start with 水, the Chinese character for water. The boat rests for a moment, then follows the ink on its own. Select **Pause** to stay put, even before departure. Choose **Resume** to set off again. **Next stroke** switches waterways when the drawing has several strokes.
 - Choose **Draw a world** to sketch with a mouse, pen or finger. The slider sets the brush width. Select **Bring to life** to follow your ink into the town.
 - Drag to look around. On desktop, use W/S to row, Space to toggle cruising, E to go ashore or board, WASD to walk and Shift to run. H hides the controls, L releases a lantern and Escape returns to the overview. On touchscreens use the joystick and the on-screen buttons.
 - The moon changes the light, the camera saves a clean PNG, and the music button toggles the synthesized score. Switch seasons beside the camera to see blossoms, summer rain, autumn maples or snow.
@@ -47,11 +47,11 @@ These four AI-generated illustrations are the original concept studies. The play
 
 如果能走进自己写的字，沿着一笔墨迹，你会走到哪里？
 
-[打开试玩](https://liangkam.github.io/inkworld/)，点「入城漫游」进入「水」字。点「顺流」穿过石拱桥，点「上岸」沿河散步。也可以点「提笔造境」，写一个字或随手画几笔，再点「墨化山河」。笔画会变成河道，桥和民居沿两岸生成。点「回望全城」可以再看整幅字。
+[打开试玩](https://liangkam.github.io/inkworld/)，点「入城漫游」进入「水」字。镜头落稳后，乌篷船会静候片刻，再自动顺流穿过石拱桥。随时点「暂停」停船赏景，点「继续」重新启程，也可以直接划船或上岸散步。点「提笔造境」，写一个字或随手画几笔，再点「墨化山河」。笔画会变成河道，桥和民居沿两岸生成。点「回望全城」可以再看整幅字。
 
 在[「山」字地图](https://liangkam.github.io/inkworld/#mountain)入城后向上拖动画面，可以贴近水面看灯影。船到拱桥下，旅人会俯身拢伞。上岸后可以跟着提灯人过桥，看风拂过柳梢、店幌和衣带。
 
-电脑用鼠标拖动环顾、滚轮缩放，W/S 划船，空格切换顺流，E 上下船，WASD 行走，Shift 奔跑，L 放天灯，H 隐藏或显示界面，Esc 返回。手机用手指写画、拖动看景，左侧摇杆控制移动。右上角可以切换语言、开关音乐、查看画卷或分享作品。
+电脑用鼠标拖动环顾、滚轮缩放，W/S 划船，空格暂停或继续漫游，E 上下船，WASD 行走，Shift 奔跑，L 放天灯，H 隐藏或显示界面，Esc 返回。手机用手指写画、拖动看景，左侧摇杆控制移动。右上角可以切换语言、开关音乐、查看画卷或分享作品。
 
 ### 画自己的江南
 

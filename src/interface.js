@@ -36,7 +36,7 @@ const icons={
   moon:'M20 14A9 9 0 0 1 10 3A9 9 0 1 0 20 14Z M17 3V9M14 6H20',
   sun:'M12 7A5 5 0 1 0 12 17A5 5 0 1 0 12 7M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4',
   camera:'M3 7H7L9 4H15L17 7H21V20H3ZM12 10A3.5 3.5 0 1 0 12 17A3.5 3.5 0 1 0 12 10Z',
-  play:'M6 4L20 12L6 20Z',stop:'M5 5H19V19H5Z',
+  play:'M6 4L20 12L6 20Z',pause:'M7 5H9V19H7Z M15 5H17V19H15Z',stop:'M5 5H19V19H5Z',
   lamp:'M6 4Q12 1 18 4L16 16H8ZM12 18V22M9 18V20M15 18V20M9 16Q9 13 12 10Q15 13 15 16',
   walk:'M13 3A2 2 0 1 0 13 7A2 2 0 1 0 13 3ZM5 13L8 10L12 9L16 13H20M12 9L10 15L15 17L16 22M10 15L8 19L4 21',
   path:'M3 5C9 1 15 9 21 5M3 12C9 8 15 16 21 12M3 19C9 15 15 23 21 19',
@@ -98,7 +98,8 @@ export function updateUI(town,key,custom,sound,night,top){
   $('switch').hidden=!town.onBoat||town.map.lines.length<2
   $('trip').hidden=!town.onBoat
   $('trip').querySelector('span').textContent=t(town.driving?'stop':'trip')
-  $('trip').querySelector('i').innerHTML=icon(town.driving?'stop':'play')
+  $('trip').querySelector('i').innerHTML=icon(town.driving?'pause':'play')
+  $('step').classList.toggle('primary',!town.onBoat)
   $('step').querySelector('span').textContent=t(town.onBoat?'walk':'boat')
   $('step').querySelector('i').innerHTML=icon(town.onBoat?'walk':'boat')
   $('instructions').textContent=t(town.onBoat?'sailing':'walking')

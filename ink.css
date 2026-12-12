@@ -85,6 +85,8 @@ h1:lang(ko){font-size:6.2vw}
 .playActions button:hover,.highTools button:hover,#skip:hover{color:#ffcb8d}
 .playActions .primary{background:#f4e6ce;color:#132d2b}
 .playActions .primary:hover{color:#a03923}
+#trip{position:relative;overflow:hidden}
+#trip::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--stamp);transform-origin:left;transform:scaleX(var(--wait,0))}
 .highTools{top:calc(var(--top) + 65px);justify-content:flex-start;gap:9px}
 .highTools button:not(:first-child){padding:0;width:43px}
 #instructions{font-size:13px;white-space:nowrap;text-shadow:0 1px 5px #001616,0 0 12px #001616;text-align:center;color:#fff;margin-bottom:12px}
