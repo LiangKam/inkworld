@@ -1,0 +1,7 @@
+.qa/
+.press/
+.DS_Store
+Thumbs.db
+desktop.ini
+node_modules/
+.env*
